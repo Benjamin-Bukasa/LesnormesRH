@@ -19,6 +19,7 @@ class Audit
         string $status = self::SUCCESS,
         array $context = [],
         ?string $tenantId = null,
+        ?string $ip = null,
     ): void {
         $http = ! app()->runningInConsole() || app()->runningUnitTests();
         SecurityEvent::create([
@@ -27,7 +28,7 @@ class Audit
             'actor_id' => $actor?->id,
             'event_type' => $event,
             'status' => $status,
-            'ip_address' => $http ? request()->ip() : null,
+            'ip_address' => $ip ?? ($http ? request()->ip() : null),
             'user_agent' => $http ? self::userAgent() : null,
             'context' => $context ?: null,
         ]);

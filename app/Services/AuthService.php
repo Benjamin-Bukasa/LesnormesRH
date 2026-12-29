@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Purpose;
 use App\Enums\UserStatus;
 use App\Exceptions\ApiException;
+use App\Jobs\RequestPasswordReset;
 use App\Jobs\SendSecurityMail;
 use App\Models\AuthSession;
 use App\Models\SecurityToken;
@@ -78,14 +79,19 @@ class AuthService
     {
         Throttle::hit('forgot-ip:'.request()->ip(), config('lesnormes.limits.password_per_ip'));
         Throttle::hit('forgot:'.Throttle::accountKey($slug, $email), config('lesnormes.limits.forgot_per_account'));
+        RequestPasswordReset::dispatch($slug, $email, request()->ip());
+    }
 
+    /** Exécuté par la file d'attente, voir RequestPasswordReset. */
+    public function sendPasswordReset(string $slug, string $email, ?string $ip): void
+    {
         $user = $this->findUser($slug, $email);
         if ($user === null || ! $user->isActive() || ! AccessPolicy::tenantIsUsable($user->tenant)) {
-            return; // même réponse que pour un compte existant
+            return;
         }
-        Tx::run(function () use ($user) {
+        Tx::run(function () use ($user, $ip) {
             $this->accounts->issueToken($user, Purpose::PasswordReset, config('lesnormes.password_reset_ttl'), 'password_reset');
-            Audit::log('PASSWORD_RESET_REQUESTED', $user);
+            Audit::log('PASSWORD_RESET_REQUESTED', $user, ip: $ip);
         });
     }
 

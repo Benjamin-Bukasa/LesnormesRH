@@ -20,12 +20,24 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
         RateLimiter::for('signup', fn (Request $request) => Limit::perHour(10)->by('signup:'.$request->ip()));
 
-        if ($this->app->isProduction() && config('lesnormes.payment.provider') === 'sandbox') {
-            throw new RuntimeException('PAYMENT_PROVIDER=sandbox est interdit en production.');
+        // Sans APP_KEY, l'application n'est pas encore configurée (« composer install » après un clone).
+        if ($this->app->isProduction() && config('app.key')) {
+            $this->assertSafeProduction();
         }
-        // Le transport « log » écrirait jetons et OTP en clair dans les journaux (QA-04).
-        if ($this->app->isProduction() && config('mail.default') === 'log') {
-            throw new RuntimeException('MAIL_MAILER=log est interdit en production.');
+    }
+
+    /** Refuse de démarrer avec un réglage de développement. */
+    private function assertSafeProduction(): void
+    {
+        $error = match (true) {
+            config('app.debug') => 'APP_DEBUG doit valoir false en production.',
+            // Le transport « log » écrirait jetons et OTP en clair dans les journaux (QA-04).
+            config('mail.default') === 'log' => 'MAIL_MAILER=log est interdit en production.',
+            config('lesnormes.payment.provider') === 'sandbox' => 'PAYMENT_PROVIDER=sandbox est interdit en production.',
+            default => null,
+        };
+        if ($error !== null) {
+            throw new RuntimeException($error);
         }
     }
 }

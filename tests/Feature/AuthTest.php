@@ -352,11 +352,13 @@ class AuthTest extends TestCase
         $user = $this->admin($this->tenant());
         config(['queue.default' => 'database']);
         $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => $user->email])->assertStatus(202);
-        $payload = DB::table('jobs')->value('payload');
-        $this->assertNotNull($payload);
-        $this->assertStringNotContainsString($user->id, $payload);
-        $this->artisan('queue:work', ['--once' => true, 'connection' => 'database']);
-        $this->assertNotContains($this->mailedToken(), [$payload]);
+        // Deux tâches successives : recherche du compte, puis envoi de l'email.
+        foreach ([$user->email, $user->id] as $private) {
+            $payload = DB::table('jobs')->value('payload');
+            $this->assertNotNull($payload);
+            $this->assertStringNotContainsString($private, $payload);
+            $this->artisan('queue:work', ['--once' => true, 'connection' => 'database']);
+        }
         $this->assertDatabaseHas('security_tokens', ['purpose' => 'PASSWORD_RESET', 'delivery_status' => 'SENT']);
     }
 }

@@ -50,10 +50,33 @@ sont revérifiés toutes les 5 minutes. Un paiement au statut `REVIEW` demande u
 
 Documentation complète : [docs/openapi.json](docs/openapi.json), importable dans Swagger UI ou Postman.
 
+## Mise en production
+
+1. Dans `.env` : `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` en HTTPS, `FRONTEND_URL`, la base de données,
+   `SUPER_ADMIN_EMAIL`, et `PAYMENT_PROVIDER` vide tant qu'aucun vrai prestataire n'est branché.
+   L'API refuse de démarrer avec un réglage de développement.
+2. Emails, avec les identifiants donnés par le fournisseur :
+   ```
+   MAIL_MAILER=smtp
+   MAIL_HOST=smtp.fournisseur.com
+   MAIL_PORT=587
+   MAIL_USERNAME=...
+   MAIL_PASSWORD=...
+   MAIL_FROM_ADDRESS=no-reply@votredomaine.com
+   ```
+   Déclarer aussi SPF, DKIM et DMARC dans le DNS du domaine, sinon les emails risquent d'arriver en spam.
+3. Garder `php artisan queue:work` actif en permanence (Supervisor ou systemd) : c'est lui qui envoie les emails.
+   Le relancer après chaque mise à jour avec `php artisan queue:restart`.
+4. Lancer `php artisan schedule:run` chaque minute (cron) : nettoyage quotidien et vérification des paiements.
+5. Derrière un proxy ou un répartiteur de charge, renseigner `TRUSTED_PROXIES`. Sinon, tous les visiteurs partagent
+   la même adresse IP et se bloquent mutuellement.
+6. `CORS_ALLOWED_ORIGINS` limite les sites autorisés à appeler l'API (par défaut : `FRONTEND_URL`).
+
 ## Tests
 
 ```bash
 php artisan test
 ```
 
+Le contrôle critère par critère est dans [docs/criteres-authentification.md](docs/criteres-authentification.md).
 Le nom de chaque test indique l'endpoint du référentiel qu'il vérifie (`test_api03_…`).
