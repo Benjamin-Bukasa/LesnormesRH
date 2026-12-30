@@ -1,0 +1,3874 @@
+{
+  "info": {
+    "name": "LesnormesRH API",
+    "description": "Tests de recette. Voir docs/postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Préparation",
+      "description": "À lancer une seule fois après « php artisan platform:install ».",
+      "item": [
+        {
+          "name": "T01 Lister les plans",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"fake_token\", \"faux.jeton.invente\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"plan_id\", pm.response.json().data.find(p => p.code === \"DEMO\").id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/subscription-plans",
+            "description": "Route publique : l'entreprise voit les plans et les prix avant de s'inscrire.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T02 Activer le SUPER_ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{super_admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/activate#token=([A-Za-z0-9_-]+)/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"invitation_token\", found[1]);",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/activate",
+            "description": "Le lien reçu par email permet de choisir le mot de passe. À faire une seule fois.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitation_token\": \"{{invitation_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T03 Connexion SUPER_ADMIN, mauvais mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_CREDENTIALS\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Message générique : il ne dit pas si c'est l'email ou le mot de passe qui est faux.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"platform\",\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"mauvais\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T04 Connexion SUPER_ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"2FA demandé, sans jeton\", () => { const r = pm.response.json(); pm.expect(r.data.two_factor_required === true && !r.data.access_token).to.be.true; });",
+                  "pm.environment.set(\"challenge\", pm.response.json().data.challenge_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Aucun accès n'est donné tant que le code reçu par email n'est pas saisi.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"platform\",\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T05 Code 2FA du SUPER_ADMIN",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{super_admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/Votre code : ([0-9]{6})/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"otp\", found[1]);",
+                  "pm.environment.set(\"wrong_otp\", found[1] === \"000000\" ? \"111111\" : \"000000\");",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"sa_token\", pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/verify",
+            "description": "Le bon code ouvre la session.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T06 Profil du SUPER_ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Rôle SUPER_ADMIN\", () => { const r = pm.response.json(); pm.expect(r.data.role.code === \"SUPER_ADMIN\").to.be.true; });",
+                  "pm.environment.set(\"foreign_user_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Le rôle est bien SUPER_ADMIN.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Inscription, validation et paiement",
+      "description": "",
+      "item": [
+        {
+          "name": "T07 Inscrire une entreprise (paiement manuel)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const run = Date.now().toString(36);",
+                  "pm.environment.set(\"run\", run);",
+                  "pm.environment.set(\"slug\", \"test-\" + run);",
+                  "pm.environment.set(\"slug_online\", \"online-\" + run);",
+                  "pm.environment.set(\"admin_email\", \"admin-\" + run + \"@example.com\");",
+                  "pm.environment.set(\"employee_email\", \"employe-\" + run + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Statut INACTIVE\", () => { const r = pm.response.json(); pm.expect(r.data.status === \"INACTIVE\").to.be.true; });",
+                  "pm.environment.set(\"tenant_id\", pm.response.json().data.id);",
+                  "pm.environment.set(\"registration_token\", pm.response.json().data.registration_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register",
+            "description": "L'entreprise est créée mais reste INACTIVE, sans aucun accès.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Société Test\",\n  \"slug\": \"{{slug}}\",\n  \"email\": \"contact@example.com\",\n  \"contact_first_name\": \"Awa\",\n  \"contact_last_name\": \"Test\",\n  \"contact_email\": \"{{admin_email}}\",\n  \"plan_id\": \"{{plan_id}}\",\n  \"billing_cycle\": \"MONTHLY\",\n  \"payment_method\": \"MANUAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T08 Même identifiant une 2e fois",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code SLUG_ALREADY_USED\", () => pm.expect(pm.response.json().code).to.eql(\"SLUG_ALREADY_USED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register",
+            "description": "Deux entreprises ne peuvent pas avoir le même identifiant.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Société Test\",\n  \"slug\": \"{{slug}}\",\n  \"email\": \"contact@example.com\",\n  \"contact_first_name\": \"Awa\",\n  \"contact_last_name\": \"Test\",\n  \"contact_email\": \"{{admin_email}}\",\n  \"plan_id\": \"{{plan_id}}\",\n  \"billing_cycle\": \"MONTHLY\",\n  \"payment_method\": \"MANUAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T09 Cycle de facturation inconnu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register",
+            "description": "Seuls MONTHLY et ANNUAL sont acceptés.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Société Test\",\n  \"slug\": \"autre-{{run}}\",\n  \"email\": \"contact@example.com\",\n  \"contact_first_name\": \"Awa\",\n  \"contact_last_name\": \"Test\",\n  \"contact_email\": \"{{admin_email}}\",\n  \"plan_id\": \"{{plan_id}}\",\n  \"billing_cycle\": \"WEEKLY\",\n  \"payment_method\": \"MANUAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T10 Connexion avant validation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_CREDENTIALS\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "L'administrateur n'a pas encore de mot de passe : connexion impossible.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T11 Suivre son inscription",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"En attente\", () => { const r = pm.response.json(); pm.expect(r.data.tenant_status === \"INACTIVE\" && !r.data.invitation_sent).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register/status",
+            "description": "L'entreprise voit que son dossier est en attente.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_token\": \"{{registration_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T12 Lister les entreprises en attente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Une entreprise trouvée\", () => { const r = pm.response.json(); pm.expect(r.meta.total === 1).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants?status=INACTIVE&search={{slug}}",
+            "description": "Le SUPER_ADMIN retrouve la nouvelle inscription.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T13 Valider sans être connecté",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/approve",
+            "description": "La validation est protégée.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_reference\": \"VIR-{{run}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T14 Valider l'entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Entreprise et abonnement actifs\", () => { const r = pm.response.json(); pm.expect(r.data.status === \"ACTIVE\" && r.data.subscription.status === \"ACTIVE\").to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/approve",
+            "description": "L'entreprise et l'abonnement deviennent actifs ; l'invitation part automatiquement.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_reference\": \"VIR-{{run}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T15 Valider une 2e fois",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code TENANT_NOT_PENDING\", () => pm.expect(pm.response.json().code).to.eql(\"TENANT_NOT_PENDING\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/approve",
+            "description": "Pas de double activation.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_reference\": \"VIR-{{run}}-2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T16 Renvoyer la première invitation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Laisse arriver la première invitation avant de la remplacer",
+                  "await new Promise(r => setTimeout(r, 5000));",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/invitation/resend",
+            "description": "Débloque un administrateur dont le lien a expiré. L'ancien lien ne marche plus.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T17 Mot de passe trop court",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/activate#token=([A-Za-z0-9_-]+)/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"invitation_token\", found[1]);",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/activate",
+            "description": "15 caractères minimum. Le lien reste utilisable après cette erreur.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitation_token\": \"{{invitation_token}}\",\n  \"password\": \"court\",\n  \"password_confirmation\": \"court\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T18 Activer l'administrateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Aucun jeton\", () => pm.expect(pm.response.text()).to.not.include(\"token\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/activate",
+            "description": "Le compte devient actif. Aucun jeton n'est renvoyé : il faut se connecter.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitation_token\": \"{{invitation_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T19 Réutiliser le lien d'activation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_TOKEN\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_TOKEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/activate",
+            "description": "Le lien ne sert qu'une fois.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitation_token\": \"{{invitation_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T20 Renvoyer l'invitation après activation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code ADMIN_ALREADY_ACTIVATED\", () => pm.expect(pm.response.json().code).to.eql(\"ADMIN_ALREADY_ACTIVATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/invitation/resend",
+            "description": "Refusé : l'administrateur est déjà actif.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{sa_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T21 Inscrire une entreprise (paiement en ligne)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"registration_online\", pm.response.json().data.registration_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register",
+            "description": "Même inscription, avec payment_method = ONLINE.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Société Test\",\n  \"slug\": \"{{slug_online}}\",\n  \"email\": \"contact@example.com\",\n  \"contact_first_name\": \"Awa\",\n  \"contact_last_name\": \"Test\",\n  \"contact_email\": \"online-{{run}}@example.com\",\n  \"plan_id\": \"{{plan_id}}\",\n  \"billing_cycle\": \"MONTHLY\",\n  \"payment_method\": \"ONLINE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T22 Démarrer le paiement en ligne",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Adresse de paiement présente\", () => { const r = pm.response.json(); pm.expect(r.data.checkout_url.length > 0).to.be.true; });",
+                  "pm.environment.set(\"payment_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register/payment",
+            "description": "L'API renvoie l'adresse de paiement (prestataire fictif).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_token\": \"{{registration_online}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T23 Fausse notification de paiement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/payments/webhook/sandbox",
+            "description": "Quelqu'un prétend que c'est payé. L'API reçoit le message mais vérifie auprès du prestataire.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_id\": \"{{payment_id}}\",\n  \"status\": \"PAID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T24 Vérifier que rien n'est activé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Toujours en attente\", () => { const r = pm.response.json(); pm.expect(r.data.tenant_status === \"INACTIVE\" && r.data.payment_status === \"PENDING\").to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register/status",
+            "description": "L'entreprise est toujours INACTIVE : la fausse notification n'a rien changé.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_token\": \"{{registration_online}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1b. Après la simulation du paiement",
+      "description": "Avant ce dossier : lancer « php artisan payment:simulate {{payment_id}} » et renseigner employee_role_id (identifiant du rôle EMPLOYEE de l'entreprise, lu en base).",
+      "item": [
+        {
+          "name": "T25 Entreprise activée après paiement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Activée et payée\", () => { const r = pm.response.json(); pm.expect(r.data.tenant_status === \"ACTIVE\" && r.data.payment_status === \"PAID\").to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/register/status",
+            "description": "Après la confirmation du prestataire, l'activation est automatique.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_token\": \"{{registration_online}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T26 Notification de paiement répétée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/payments/webhook/sandbox",
+            "description": "Acceptée sans erreur et sans second abonnement.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_id\": \"{{payment_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentification",
+      "description": "",
+      "item": [
+        {
+          "name": "T27 Connexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Deux jetons reçus\", () => { const r = pm.response.json(); pm.expect(!!r.data.access_token && !!r.data.refresh_token).to.be.true; });",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Sans 2FA, la connexion donne directement les deux jetons.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T28 Connexion, mauvais mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_CREDENTIALS\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Accès refusé.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"mauvais\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T29 Connexion avec un champ en trop",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Tout champ non prévu est refusé.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\",\n  \"admin\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T30 Mon profil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Bonne entreprise\", () => { const r = pm.response.json(); pm.expect(r.data.tenant.slug === pm.environment.get(\"slug\")).to.be.true; });",
+                  "pm.test(\"Aucun secret\", () => pm.expect(pm.response.text()).to.not.include(\"password\"));",
+                  "pm.environment.set(\"admin_id\", pm.response.json().data.id);",
+                  "pm.environment.set(\"admin_role_id\", pm.response.json().data.role.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Identité, entreprise, rôle et permissions, sans donnée secrète.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T31 Mon profil sans jeton",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Il faut être connecté.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T32 Mon profil avec un faux jeton",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Un jeton inventé est rejeté.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{fake_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T33 Renouveler la session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"old_refresh\", pm.environment.get(\"refresh\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/refresh",
+            "description": "De nouveaux jetons remplacent les anciens.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T34 Rejouer l'ancien jeton",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_REFRESH_TOKEN\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_REFRESH_TOKEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/refresh",
+            "description": "Signe d'un vol possible : le jeton est refusé et la session fermée.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{old_refresh}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T35 Session fermée après le rejeu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Confirme que toute la session a été coupée.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T36 Nouvelle connexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "L'utilisateur légitime peut se reconnecter.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T37 Mon journal de sécurité",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Au moins un événement\", () => { const r = pm.response.json(); pm.expect(r.data.length > 0).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/security/logs?limit=5",
+            "description": "Chacun voit ses propres événements, du plus récent au plus ancien.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T38 Changer de mot de passe, confirmation différente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/change-password",
+            "description": "Les deux saisies doivent être identiques.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{password}}\",\n  \"new_password\": \"{{new_password}}\",\n  \"password_confirmation\": \"autre chose\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T39 Changer de mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/change-password",
+            "description": "Le mot de passe change et la session en cours reste ouverte.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{password}}\",\n  \"new_password\": \"{{new_password}}\",\n  \"password_confirmation\": \"{{new_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T40 Mot de passe oublié, email inconnu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));",
+                  "pm.environment.set(\"generic\", pm.response.json().message);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/forgot-password",
+            "description": "Même réponse que pour un vrai compte : on ne révèle pas qui est inscrit.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"inconnu@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T41 Mot de passe oublié",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"Réponse identique\", () => { const r = pm.response.json(); pm.expect(r.message === pm.environment.get(\"generic\")).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/forgot-password",
+            "description": "Un lien valable 15 minutes part par email.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T42 Réinitialiser le mot de passe",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/reset-password#token=([A-Za-z0-9_-]+)/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"reset_token\", found[1]);",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/reset-password",
+            "description": "Le nouveau mot de passe est enregistré et les sessions sont fermées.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reset_token\": \"{{reset_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T43 Réutiliser le lien de réinitialisation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_TOKEN\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_TOKEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/reset-password",
+            "description": "Le lien ne sert qu'une fois.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reset_token\": \"{{reset_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T44 Connexion avec le mot de passe remplacé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_CREDENTIALS\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CREDENTIALS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "L'ancien mot de passe ne marche plus.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{new_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T45 Connexion avec le nouveau mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Le nouveau fonctionne.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T46 Déconnexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/logout",
+            "description": "La session est fermée côté serveur.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T47 Utiliser le jeton après déconnexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Le jeton ne sert plus, même s'il n'a pas encore expiré.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Double authentification (2FA)",
+      "description": "",
+      "item": [
+        {
+          "name": "T48 Connexion avant activation du 2FA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Prépare la session utilisée pour les tests suivants.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T49 État du 2FA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Désactivé\", () => { const r = pm.response.json(); pm.expect(r.data.enabled === false).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/status",
+            "description": "Désactivé au départ.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T50 Activer le 2FA, mauvais mot de passe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_PASSWORD\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PASSWORD\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/enable",
+            "description": "Le mot de passe est redemandé pour cette action sensible.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"mauvais\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T51 Demander l'activation du 2FA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));",
+                  "pm.environment.set(\"challenge\", pm.response.json().data.challenge_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/enable",
+            "description": "Un code part par email. Le 2FA n'est pas encore actif.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T52 Confirmer avec un mauvais code",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/Votre code : ([0-9]{6})/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"otp\", found[1]);",
+                  "pm.environment.set(\"wrong_otp\", found[1] === \"000000\" ? \"111111\" : \"000000\");",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_OTP\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_OTP\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/confirm",
+            "description": "Code refusé ; au bout de 5 erreurs, blocage de 15 minutes.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{wrong_otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T53 Confirmer l'activation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Activé\", () => { const r = pm.response.json(); pm.expect(r.data.enabled === true).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/confirm",
+            "description": "Le 2FA est actif.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T54 Connexion avec 2FA actif",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Code demandé, sans jeton\", () => { const r = pm.response.json(); pm.expect(r.data.two_factor_required === true && !r.data.access_token).to.be.true; });",
+                  "pm.environment.set(\"challenge\", pm.response.json().data.challenge_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "La connexion demande maintenant un code.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T55 Renvoyer le code trop vite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 429\", () => pm.response.to.have.status(429));",
+                  "pm.test(\"Code OTP_RESEND_TOO_SOON\", () => pm.expect(pm.response.json().code).to.eql(\"OTP_RESEND_TOO_SOON\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/resend",
+            "description": "Il faut attendre 60 secondes entre deux envois.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T56 Renvoyer le code après 60 secondes",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await new Promise(r => setTimeout(r, 62000));",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/resend",
+            "description": "Un nouveau code remplace l'ancien. Ce test attend 62 secondes.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T57 Vérifier le nouveau code",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/Votre code : ([0-9]{6})/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"otp\", found[1]);",
+                  "pm.environment.set(\"wrong_otp\", found[1] === \"000000\" ? \"111111\" : \"000000\");",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/verify",
+            "description": "La session s'ouvre.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T58 Réutiliser le même code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code INVALID_CHALLENGE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_CHALLENGE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/verify",
+            "description": "Un code ne sert qu'une fois.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T59 Demander la désactivation du 2FA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));",
+                  "pm.environment.set(\"challenge\", pm.response.json().data.challenge_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/disable/request",
+            "description": "Le 2FA reste actif jusqu'à la confirmation.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T60 Désactiver le 2FA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{admin_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/Votre code : ([0-9]{6})/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"otp\", found[1]);",
+                  "pm.environment.set(\"wrong_otp\", found[1] === \"000000\" ? \"111111\" : \"000000\");",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Désactivé\", () => { const r = pm.response.json(); pm.expect(r.data.enabled === false).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/2fa/disable",
+            "description": "Il faut le mot de passe et le code.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\",\n  \"challenge_token\": \"{{challenge}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Utilisateurs",
+      "description": "",
+      "item": [
+        {
+          "name": "T61 Créer un employé",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"En attente d'activation\", () => { const r = pm.response.json(); pm.expect(r.data.status === \"PENDING_ACTIVATION\").to.be.true; });",
+                  "pm.environment.set(\"employee_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "Compte en attente ; l'invitation part par email.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"{{employee_email}}\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T62 Créer un compte par l'alias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/register",
+            "description": "/auth/register fait exactement la même chose que /users.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"alias-{{run}}@example.com\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T63 Email déjà utilisé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code EMAIL_ALREADY_USED\", () => pm.expect(pm.response.json().code).to.eql(\"EMAIL_ALREADY_USED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "Un email ne sert qu'une fois par entreprise.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"{{employee_email}}\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T64 Imposer une autre entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "tenant_id est interdit : l'entreprise vient toujours de la session.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"x-{{run}}@example.com\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\",\n  \"tenant_id\": \"{{tenant_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T65 Créer un compte sans être connecté",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "Pas d'inscription libre pour les employés.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"{{employee_email}}\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T66 Lister les comptes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"3 comptes, une seule entreprise\", () => { const r = pm.response.json(); pm.expect(r.meta.total === 3 && r.data.every(u => u.tenant_id === pm.environment.get(\"tenant_id\"))).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users?limit=10",
+            "description": "Seulement les comptes de cette entreprise.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T67 Page trop grande",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users?limit=500",
+            "description": "100 lignes maximum par page.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T68 Lire un compte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}",
+            "description": "Détail du compte, sans donnée secrète.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T69 Lire le compte d'une autre entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Code NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{foreign_user_id}}",
+            "description": "Le compte existe, mais il est présenté comme introuvable.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T70 Identifiant mal formé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/123",
+            "description": "Un identifiant UUID est attendu.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T71 Modifier un compte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Prénom modifié\", () => { const r = pm.response.json(); pm.expect(r.data.first_name === \"Élie\").to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}",
+            "description": "Le prénom est modifié.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Élie\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T72 Modifier l'email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Code VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}",
+            "description": "L'email n'est pas modifiable par cette route.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"autre@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T73 Renvoyer l'invitation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "await send({url: pm.environment.get(\"mailpit_url\") + \"/api/v1/messages\", method: \"DELETE\"});",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/invitation/resend",
+            "description": "Nouveau lien valable 24 h ; l'ancien est annulé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T74 Activer l'employé",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "// Lit le dernier email dans Mailpit et garde le lien ou le code",
+                  "let found = null;",
+                  "for (let i = 0; i < 20 && !found; i++) {",
+                  "  const to = pm.environment.replaceIn(\"{{employee_email}}\");",
+                  "  const list = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/search?query=\" + encodeURIComponent('to:\"' + to + '\"'));",
+                  "  for (const m of list.json().messages) {",
+                  "    const mail = await send(pm.environment.get(\"mailpit_url\") + \"/api/v1/message/\" + m.ID);",
+                  "    found = found || mail.json().Text.match(/activate#token=([A-Za-z0-9_-]+)/);",
+                  "  }",
+                  "  if (!found) await new Promise(r => setTimeout(r, 1000));",
+                  "}",
+                  "if (!found) throw new Error(\"Email attendu introuvable dans Mailpit\");",
+                  "pm.environment.set(\"invitation_token\", found[1]);",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/activate",
+            "description": "L'employé choisit son mot de passe.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"invitation_token\": \"{{invitation_token}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T75 Connexion de l'employé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"employee_token\", pm.response.json().data.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "L'employé accède à son compte.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T76 L'employé veut lister les comptes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Code FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "Son rôle ne le permet pas.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employee_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T77 Un administrateur d'entreprise veut valider une entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Code FORBIDDEN\", () => pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/tenants/{{tenant_id}}/approve",
+            "description": "Réservé au SUPER_ADMIN.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_reference\": \"PIRATE-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T78 Suspendre l'employé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/status",
+            "description": "Le compte est bloqué.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T79 Session de l'employé suspendu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"Code UNAUTHENTICATED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHENTICATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/me",
+            "description": "Il est déconnecté immédiatement.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employee_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T80 Connexion de l'employé suspendu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Code ACCOUNT_INACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"ACCOUNT_INACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Il ne peut plus se connecter.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T81 Réactiver l'employé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/status",
+            "description": "Le compte est rétabli.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T82 Donner le rôle administrateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Administrateur\", () => { const r = pm.response.json(); pm.expect(r.data.role.code === \"TENANT_ADMIN\").to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/role",
+            "description": "Le changement est immédiat.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"{{admin_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T83 Remettre le rôle employé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/role",
+            "description": "Possible, car un autre administrateur reste actif.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T84 Désactiver le dernier administrateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code LAST_ADMIN\", () => pm.expect(pm.response.json().code).to.eql(\"LAST_ADMIN\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{admin_id}}/status",
+            "description": "L'entreprise doit toujours garder un administrateur actif.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DEACTIVATED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T85 Désactiver définitivement l'employé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users/{{employee_id}}/status",
+            "description": "Le compte est fermé et sa place est libérée.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DEACTIVATED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T86 Dépasser le quota de l'abonnement",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "for (let i = 0; i < 8; i++) { const r = await send({url: pm.environment.get(\"base_url\")+\"/users\", method:\"POST\", header:{\"Content-Type\":\"application/json\",\"Authorization\":\"Bearer \"+pm.environment.get(\"token\")}, body:{mode:\"raw\",raw:JSON.stringify({first_name:\"Test\",last_name:\"Quota\",email:\"q\"+i+\"-\"+pm.environment.get(\"run\")+\"@example.com\",role_id:pm.environment.get(\"employee_role_id\")})}}); if (r.code !== 201) throw new Error(\"Préparation du quota : \" + r.code); }",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Code USER_LIMIT_REACHED\", () => pm.expect(pm.response.json().code).to.eql(\"USER_LIMIT_REACHED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/users",
+            "description": "Les 8 places restantes du plan (10 comptes) sont d'abord remplies ; le compte suivant est refusé.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Eli\",\n  \"last_name\": \"Employé\",\n  \"email\": \"trop-{{run}}@example.com\",\n  \"phone_number\": \"+243812345678\",\n  \"role_id\": \"{{employee_role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T87 Trop de mauvais mots de passe",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Le minuteur garde le script ouvert jusqu'à la fin des appels",
+                  "const hold = setInterval(() => {}, 500);",
+                  "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
+                  "(async () => {",
+                  "for (let i = 0; i < 5; i++) { await send({url: pm.environment.get(\"base_url\")+\"/auth/login\", method:\"POST\", header:{\"Content-Type\":\"application/json\"}, body:{mode:\"raw\",raw:JSON.stringify({tenant_slug:pm.environment.get(\"slug\"),email:\"bloque-\"+pm.environment.get(\"run\")+\"@example.com\",password:\"mauvais\"})}}); }",
+                  "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 429\", () => pm.response.to.have.status(429));",
+                  "pm.test(\"Code TOO_MANY_ATTEMPTS\", () => pm.expect(pm.response.json().code).to.eql(\"TOO_MANY_ATTEMPTS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/login",
+            "description": "Après 5 échecs, le compte est bloqué 15 minutes, même avec d'autres essais.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"bloque-{{run}}@example.com\",\n  \"password\": \"mauvais\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
