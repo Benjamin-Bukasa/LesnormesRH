@@ -1,0 +1,152 @@
+{
+  "info": {
+    "name": "LesnormesRH - ATS (Node.js + PostgreSQL)",
+    "description": "Collection Postman pour tester le module ATS. À importer dans Postman.",
+    "version": "1.0.0"
+  },
+  "item": [
+    {
+      "name": "Santé du service",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:4000/health"
+      }
+    },
+    {
+      "name": "Lister les offres publiées",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:4000/api/jobs"
+      }
+    },
+    {
+      "name": "Détail d'une offre (avec critères)",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:4000/api/jobs/:id"
+      }
+    },
+    {
+      "name": "Modèle de formulaire dynamique (dérivé des critères)",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:4000/api/jobs/:id/form-template"
+      }
+    },
+    {
+      "name": "Créer une offre (admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"company_id\": \"22222222-2222-2222-2222-222222222222\",\n  \"title\": \"Développeur Web Fullstack\",\n  \"reference\": \"OFF-2026-001\",\n  \"description\": \"Poste de développeur...\",\n  \"contract_type\": \"CDI\",\n  \"location\": \"Kinshasa, RDC\",\n  \"salary_min\": 500,\n  \"salary_max\": 900,\n  \"status\": \"published\",\n  \"created_by\": \"33333333-3333-3333-3333-333333333333\",\n  \"criteria\": [\n    { \"criterion_name\": \"Maîtrise de JavaScript\", \"category\": \"competences\", \"weight\": 35, \"required\": true, \"expected_value\": \"JavaScript\" },\n    { \"criterion_name\": \"Expérience développement web\", \"category\": \"experience\", \"weight\": 25, \"required\": true, \"expected_value\": \"3\" },\n    { \"criterion_name\": \"Diplôme informatique\", \"category\": \"formation\", \"weight\": 15, \"required\": false, \"expected_value\": \"Licence\" },\n    { \"criterion_name\": \"Langue française\", \"category\": \"langues\", \"weight\": 10, \"required\": true, \"expected_value\": \"Français\" },\n    { \"criterion_name\": \"Certification AWS\", \"category\": \"certifications\", \"weight\": 10, \"required\": false, \"expected_value\": \"AWS\" },\n    { \"criterion_name\": \"Disponibilité\", \"category\": \"disponibilite\", \"weight\": 5, \"required\": false }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "Publier / clôturer une offre",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "http://localhost:4000/api/jobs/:id/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"published\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Soumettre une candidature (données formulaire depuis site externe)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"candidate\": {\n    \"first_name\": \"Jean\",\n    \"last_name\": \"Dupont\",\n    \"email\": \"jean.dupont@email.com\",\n    \"phone\": \"+243 81 000 0000\",\n    \"city\": \"Kinshasa\",\n    \"country\": \"RDC\",\n    \"availability\": \"Immédiate\"\n  },\n  \"job_offer_id\": \"33333333-3333-3333-3333-333333333333\",\n  \"raw_form_data\": {\n    \"education_level\": \"Licence en informatique\",\n    \"degree\": \"Licence\",\n    \"skills\": [ { \"name\": \"JavaScript\", \"level\": \"avancé\" }, { \"name\": \"React\", \"level\": \"intermédiaire\" } ],\n    \"experience_years\": 4,\n    \"languages\": [ { \"name\": \"Français\", \"level\": \"courant\" } ],\n    \"certifications\": [],\n    \"availability\": \"Immédiate\"\n  },\n  \"documents\": [\n    { \"type\": \"CV\", \"path\": \"/storage/cvs/jean_dupont.pdf\" }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "Lister les candidatures",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/applications"
+      }
+    },
+    {
+      "name": "Détail d'une candidature",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/applications/:id"
+      }
+    },
+    {
+      "name": "Changer le statut d'une candidature",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/applications/:id/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"preselected\",\n  \"changed_by\": \"22222222-2222-2222-2222-222222222222\",\n  \"comment\": \"Bon profil, à entretenir\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Déclencher l'évaluation ATS (scoring)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/ats/evaluate/:applicationId"
+      }
+    },
+    {
+      "name": "Voir l'évaluation d'une candidature",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/ats/evaluations/:applicationId"
+      }
+    },
+    {
+      "name": "Classement des candidatures par offre",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/ats/ranking/:jobId?min_score=60"
+      }
+    },
+    {
+      "name": "Statistiques du dashboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer <VOTRE_JWT>" }
+        ],
+        "url": "http://localhost:4000/api/dashboard/statistics"
+      }
+    }
+  ]
+}

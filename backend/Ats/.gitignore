@@ -1,0 +1,104 @@
+
+# ========================================
+# DEPENDENCIES
+# ========================================
+node_modules/
+.pnp/
+.pnp.js
+
+# ========================================
+# ENVIRONMENT VARIABLES - SECRETS
+# ========================================
+.env
+.env.*
+!.env.example
+!.env.template
+
+# ========================================
+# BUILD OUTPUT
+# ========================================
+dist/
+build/
+.next/
+out/
+coverage/
+
+# ========================================
+# LOGS
+# ========================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ========================================
+# CACHE
+# ========================================
+.cache/
+.parcel-cache/
+.vite/
+.eslintcache/
+.turbo/
+
+# ========================================
+# EDITORS & IDE
+# ========================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.user
+*.swp
+*.swo
+
+# ========================================
+# OPERATING SYSTEM
+# ========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ========================================
+# TESTING
+# ========================================
+.nyc_output/
+playwright-report/
+test-results/
+
+# ========================================
+# UPLOADED FILES & PRIVATE DATA
+# ========================================
+uploads/
+storage/
+private/
+*.pem
+*.key
+*.p12
+
+# ========================================
+# DATABASE & BACKUPS
+# ========================================
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.backup
+backups/
+
+# ========================================
+# TEMPORARY FILES
+# ========================================
+tmp/
+temp/
+*.tmp
+*.bak
+
+# ========================================
+# LOCAL CONFIGURATION
+# ========================================
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
