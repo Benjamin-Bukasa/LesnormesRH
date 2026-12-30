@@ -73,6 +73,7 @@ test-results/
 uploads/
 storage/
 private/
+data/
 *.pem
 *.key
 *.p12
