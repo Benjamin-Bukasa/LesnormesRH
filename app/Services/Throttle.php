@@ -33,9 +33,9 @@ class Throttle
         return (int) $hits;
     }
 
-    public static function accountKey(string $slug, string $email): string
+    public static function accountKey(string $email): string
     {
-        return 'pwd:'.hash('sha256', $slug.'|'.$email);
+        return 'pwd:'.hash('sha256', $email);
     }
 
     public static function password(string $accountKey): void
@@ -53,7 +53,7 @@ class Throttle
     /** Réauthentification d'un utilisateur connecté ; même compteur que la connexion. */
     public static function reauthenticate(User $user, string $password): void
     {
-        $key = self::accountKey($user->tenant->slug, $user->email);
+        $key = self::accountKey($user->email);
         self::password($key);
         if (! Passwords::check($password, $user->password)) {
             throw new ApiException(401, 'INVALID_PASSWORD', 'Mot de passe incorrect.');

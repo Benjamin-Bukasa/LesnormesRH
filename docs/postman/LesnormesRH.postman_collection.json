@@ -139,7 +139,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"platform\",\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"mauvais\"\n}",
+              "raw": "{\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"mauvais\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -192,7 +192,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"platform\",\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{super_admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -468,7 +468,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1176,7 +1176,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1214,7 +1214,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"mauvais\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"mauvais\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1252,7 +1252,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\",\n  \"admin\": true\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\",\n  \"admin\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1517,7 +1517,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1871,7 +1871,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{new_password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{new_password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1910,7 +1910,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2035,7 +2035,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2345,7 +2345,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3327,7 +3327,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3526,7 +3526,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{password}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3828,7 +3828,7 @@
                   "const hold = setInterval(() => {}, 500);",
                   "const send = r => new Promise((ok, ko) => pm.sendRequest(r, (e, res) => e ? ko(e) : ok(res)));",
                   "(async () => {",
-                  "for (let i = 0; i < 5; i++) { await send({url: pm.environment.get(\"base_url\")+\"/auth/login\", method:\"POST\", header:{\"Content-Type\":\"application/json\"}, body:{mode:\"raw\",raw:JSON.stringify({tenant_slug:pm.environment.get(\"slug\"),email:\"bloque-\"+pm.environment.get(\"run\")+\"@example.com\",password:\"mauvais\"})}}); }",
+                  "for (let i = 0; i < 5; i++) { await send({url: pm.environment.get(\"base_url\")+\"/auth/login\", method:\"POST\", header:{\"Content-Type\":\"application/json\"}, body:{mode:\"raw\",raw:JSON.stringify({email:\"bloque-\"+pm.environment.get(\"run\")+\"@example.com\",password:\"mauvais\"})}}); }",
                   "})().catch(e => console.error(e)).finally(() => clearInterval(hold));"
                 ]
               }
@@ -3859,7 +3859,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"bloque-{{run}}@example.com\",\n  \"password\": \"mauvais\"\n}",
+              "raw": "{\n  \"email\": \"bloque-{{run}}@example.com\",\n  \"password\": \"mauvais\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

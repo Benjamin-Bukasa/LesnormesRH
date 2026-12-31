@@ -78,7 +78,7 @@ abstract class TestCase extends BaseTestCase
     protected function login(User $user, string $password = self::PASSWORD): TestResponse
     {
         return $this->api('POST', 'auth/login',
-            ['tenant_slug' => $user->tenant->slug, 'email' => $user->email, 'password' => $password]);
+            ['email' => $user->email, 'password' => $password]);
     }
 
     protected function accessToken(User $user): string

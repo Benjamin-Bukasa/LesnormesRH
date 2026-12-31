@@ -8,10 +8,10 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 ## Choix à valider
 
 - **Inscription publique :** les entreprises peuvent s'inscrire elles-mêmes, contrairement aux règles du référentiel (API-25-01).
-- **Mot de passe oublié (API-12) :** seul l'email est demandé, sans `tenant_slug`, contrairement au référentiel. Si l'email a un compte dans plusieurs entreprises, un lien distinct est envoyé pour chacun.
+- **Connexion et mot de passe oublié (API-03, API-12) :** seul l'email est demandé, sans `tenant_slug`, contrairement au référentiel.
+- **Email unique (API-01-09) :** un email ne sert qu'à un seul compte sur toute la plateforme, et non plus par entreprise. Un compte désactivé ou une inscription non payée garde son email.
 - **Codes HTTP :** un lien d'activation invalide renvoie toujours 401, jamais 400. `POST /auth/refresh` peut aussi renvoyer 422.
 - **2FA récent (API-14-01) :** il doit dater de moins de 15 minutes. Sinon, il faut se reconnecter avant de changer de mot de passe.
-- **SUPER_ADMIN :** il se connecte avec `tenant_slug = platform`.
 - **Mots de passe et codes :** les durées et limites proposées par le référentiel sont appliquées telles quelles.
 
 ## Contrôles transversaux encore ouverts
@@ -32,7 +32,7 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 | API-01-06 | Quota atteint : 409 | `test_api01_quota_counts_pending_and_suspended_but_not_deactivated` |
 | API-01-07 | Réservation de place atomique | Essai manuel, requêtes simultanées sur MariaDB (29/12/2026) |
 | API-01-08 | Champs requis validés | `test_api01_refuses_forbidden_and_invalid_fields` |
-| API-01-09 | Email normalisé et unique en base | `test_api01_email_is_unique_per_tenant_in_database` |
+| API-01-09 | Email normalisé et unique en base | `test_api01_email_is_unique_on_the_whole_platform` |
 | API-01-10 | Téléphone et UUID vérifiés | `test_api01_refuses_forbidden_and_invalid_fields` |
 | API-01-11 | Rôle limité aux droits de l'administrateur | `test_api01_role_cannot_exceed_the_creator_rights` |
 | API-01-12 | Employé de la même entreprise | `test_api01_cross_tenant_role_and_employee_are_refused_and_audited` |

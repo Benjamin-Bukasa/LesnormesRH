@@ -54,7 +54,7 @@ class TenantTest extends TestCase
         $this->artisan('platform:install')->assertSuccessful();
         $this->api('POST', 'auth/activate', ['invitation_token' => $this->mailedToken(), 'password' => self::PASSWORD,
             'password_confirmation' => self::PASSWORD])->assertOk();
-        $challenge = $this->api('POST', 'auth/login', ['tenant_slug' => 'platform', 'email' => 'root@example.com', 'password' => self::PASSWORD])
+        $challenge = $this->api('POST', 'auth/login', ['email' => 'root@example.com', 'password' => self::PASSWORD])
             ->assertOk()->assertJsonPath('data.two_factor_required', true)->json('data.challenge_token');
         $token = $this->api('POST', 'auth/2fa/verify', ['challenge_token' => $challenge, 'otp' => $this->mailedOtp()])->assertOk()->json('data.access_token');
         $this->api('GET', 'auth/me', token: $token)->assertJsonPath('data.role.code', 'SUPER_ADMIN');

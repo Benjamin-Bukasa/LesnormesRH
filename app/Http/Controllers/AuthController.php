@@ -30,7 +30,7 @@ class AuthController
     public function login(LoginRequest $request): JsonResponse
     {
         return response()->json(['data' => $this->auth->login(
-            $request->validated('tenant_slug'), $request->validated('email'), $request->validated('password'))]);
+            $request->validated('email'), $request->validated('password'))]);
     }
 
     public function logout(RefreshTokenRequest $request): JsonResponse

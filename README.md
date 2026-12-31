@@ -31,7 +31,8 @@ Ce mode est refusé en production.
 3. L'administrateur reçoit son invitation (24 h), choisit son mot de passe (`/auth/activate`) et se connecte.
 4. Il crée les comptes de son entreprise : `POST /api/v1/users` (`/auth/register` est un alias).
 
-Le SUPER_ADMIN se connecte avec `tenant_slug = platform`.
+Tout le monde, SUPER_ADMIN compris, se connecte avec son email et son mot de passe.
+Un email ne peut servir qu'à un seul compte sur toute la plateforme.
 
 ## Paiement en ligne
 

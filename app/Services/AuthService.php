@@ -9,7 +9,6 @@ use App\Jobs\RequestPasswordReset;
 use App\Jobs\SendSecurityMail;
 use App\Models\AuthSession;
 use App\Models\SecurityToken;
-use App\Models\Tenant;
 use App\Models\User;
 use Closure;
 
@@ -22,10 +21,10 @@ class AuthService
     ) {}
 
     /** @return array<string, mixed> */
-    public function login(string $slug, string $email, string $password): array
+    public function login(string $email, string $password): array
     {
-        $key = Throttle::accountKey($slug, $email);
-        $user = $this->findUser($slug, $email);
+        $key = Throttle::accountKey($email);
+        $user = $this->findUser($email);
         Audit::subject($user);
         Throttle::password($key);
 
@@ -85,15 +84,13 @@ class AuthService
     /** Exécuté par la file d'attente, voir RequestPasswordReset. */
     public function sendPasswordReset(string $email, ?string $ip): void
     {
-        // Un email n'est unique que par entreprise : s'il a plusieurs comptes, chacun reçoit son propre lien.
-        $users = User::with('tenant')->where('email', $email)->get()
-            ->filter(fn (User $user) => $user->isActive() && AccessPolicy::tenantIsUsable($user->tenant));
-
-        Tx::run(function () use ($users, $ip) {
-            foreach ($users as $user) {
-                $this->accounts->issueToken($user, Purpose::PasswordReset, config('lesnormes.password_reset_ttl'), 'password_reset');
-                Audit::log('PASSWORD_RESET_REQUESTED', $user, ip: $ip);
-            }
+        $user = $this->findUser($email);
+        if ($user === null || ! $user->isActive() || ! AccessPolicy::tenantIsUsable($user->tenant)) {
+            return;
+        }
+        Tx::run(function () use ($user, $ip) {
+            $this->accounts->issueToken($user, Purpose::PasswordReset, config('lesnormes.password_reset_ttl'), 'password_reset');
+            Audit::log('PASSWORD_RESET_REQUESTED', $user, ip: $ip);
         });
     }
 
@@ -149,11 +146,9 @@ class AuthService
         });
     }
 
-    private function findUser(string $slug, string $email): ?User
+    private function findUser(string $email): ?User
     {
-        $tenant = Tenant::where('slug', $slug)->first();
-
-        return $tenant?->users()->with('tenant', 'role')->where('email', $email)->first();
+        return User::with('tenant', 'role')->where('email', $email)->first();
     }
 
     private function invalidToken(): ApiException

@@ -12,7 +12,7 @@ abstract class ApiRequest extends FormRequest
     abstract public function rules(): array;
 
     /** Champs à mettre en minuscules et sans espaces autour. */
-    protected array $normalize = ['email', 'tenant_slug', 'slug', 'contact_email'];
+    protected array $normalize = ['email', 'slug', 'contact_email'];
 
     protected function prepareForValidation(): void
     {

@@ -119,14 +119,23 @@ class UsersTest extends TestCase
         $this->api('POST', 'users', $this->body(['email' => 'b@acme.com']), $this->token)->assertCreated();
     }
 
-    public function test_api01_email_is_unique_per_tenant_in_database(): void
+    public function test_api01_email_is_unique_on_the_whole_platform(): void
     {
         $this->boot();
         $this->api('POST', 'users', $this->body(), $this->token)->assertCreated();
-        $this->api('POST', 'users', $this->body(['email' => 'NINA@acme.com']), $this->token)->assertConflict()->assertJsonPath('code', 'EMAIL_ALREADY_USED');
-        $this->member($this->tenant('beta'), 'nina@acme.com');
+        $taken = fn ($response) => $response->assertConflict()->assertJsonPath('code', 'EMAIL_ALREADY_USED');
+        $taken($this->api('POST', 'users', $this->body(['email' => 'NINA@acme.com']), $this->token));
+
+        $beta = $this->tenant('beta');
+        $taken($this->api('POST', 'users', $this->body(['email' => 'nina@acme.com', 'role_id' => $this->role($beta)->id]),
+            $this->accessToken($this->admin($beta))));
+        $taken($this->api('POST', 'tenants/register', ['name' => 'Gamma', 'slug' => 'gamma', 'email' => 'contact@gamma.com',
+            'contact_first_name' => 'Nina', 'contact_last_name' => 'Double', 'contact_email' => 'nina@acme.com',
+            'plan_id' => $this->plan()->id, 'billing_cycle' => 'MONTHLY', 'payment_method' => 'MANUAL']));
+        $this->assertDatabaseMissing('tenants', ['slug' => 'gamma']);
+
         $this->expectException(QueryException::class);
-        $this->member($this->tenant, 'nina@acme.com');
+        $this->member($beta, 'nina@acme.com');
     }
 
     public function test_api01_expired_or_cancelled_subscription(): void

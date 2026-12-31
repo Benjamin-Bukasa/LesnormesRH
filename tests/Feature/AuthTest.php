@@ -97,25 +97,23 @@ class AuthTest extends TestCase
     {
         $tenant = $this->tenant();
         $this->pendingUser($tenant);
-        $attempt = fn ($slug, $email, $password) => $this->api('POST', 'auth/login',
-            ['tenant_slug' => $slug, 'email' => $email, 'password' => $password])->assertUnauthorized()->getContent();
-        $expected = $attempt('acme', 'admin@acme.com', 'mauvais');
-        $this->assertSame($expected, $attempt('acme', 'absent@acme.com', self::PASSWORD));
-        $this->assertSame($expected, $attempt('inconnue', 'admin@acme.com', self::PASSWORD));
-        $this->assertSame($expected, $attempt('acme', 'pia@acme.com', self::PASSWORD));
+        $attempt = fn ($email, $password) => $this->api('POST', 'auth/login',
+            ['email' => $email, 'password' => $password])->assertUnauthorized()->getContent();
+        $expected = $attempt('admin@acme.com', 'mauvais');
+        $this->assertSame($expected, $attempt('absent@acme.com', self::PASSWORD));
+        $this->assertSame($expected, $attempt('pia@acme.com', self::PASSWORD));
         $this->assertDatabaseHas('security_events', ['event_type' => 'LOGIN', 'status' => 'FAILURE', 'user_id' => $this->admin($tenant)->id]);
     }
 
-    public function test_api03_same_email_in_two_tenants_stays_isolated(): void
+    public function test_api03_email_alone_opens_the_right_tenant(): void
     {
-        $a = $this->tenant('acme');
-        $b = $this->tenant('beta');
-        $user = $this->member($b, 'admin@acme.com');
-        $user->update(['password' => self::NEW_PASSWORD]);
-        $this->login($user, self::PASSWORD)->assertUnauthorized();
-        $token = $this->login($user, self::NEW_PASSWORD)->json('data.access_token');
-        $this->api('GET', 'auth/me', token: $token)->assertJsonPath('data.tenant.id', $b->id);
-        $this->assertNotSame($a->id, $b->id);
+        $this->tenant('acme');
+        $beta = $this->tenant('beta');
+        $token = $this->api('POST', 'auth/login', ['email' => ' ADMIN@beta.com ', 'password' => self::PASSWORD])
+            ->assertOk()->json('data.access_token');
+        $this->api('GET', 'auth/me', token: $token)->assertJsonPath('data.tenant.id', $beta->id);
+        $this->api('POST', 'auth/login', ['tenant_slug' => 'beta', 'email' => 'admin@beta.com', 'password' => self::PASSWORD])
+            ->assertUnprocessable();
     }
 
     public function test_api03_blocks_inactive_account_tenant_and_subscription(): void
@@ -146,9 +144,9 @@ class AuthTest extends TestCase
     public function test_api03_limits_by_ip_across_accounts(): void
     {
         foreach (range(1, 30) as $i) {
-            $this->api('POST', 'auth/login', ['tenant_slug' => 'x', 'email' => "u$i@x.com", 'password' => 'x'])->assertUnauthorized();
+            $this->api('POST', 'auth/login', ['email' => "u$i@x.com", 'password' => 'x'])->assertUnauthorized();
         }
-        $this->api('POST', 'auth/login', ['tenant_slug' => 'x', 'email' => 'u31@x.com', 'password' => 'x'])->assertTooManyRequests();
+        $this->api('POST', 'auth/login', ['email' => 'u31@x.com', 'password' => 'x'])->assertTooManyRequests();
     }
 
     // --- API-04
@@ -186,25 +184,16 @@ class AuthTest extends TestCase
         $this->api('POST', 'auth/forgot-password', ['email' => 'pas-un-email'])->assertUnprocessable();
     }
 
-    public function test_api12_the_email_alone_is_enough_and_each_account_gets_its_own_link(): void
+    public function test_api12_the_email_alone_is_enough(): void
     {
-        $beta = $this->tenant('beta');
-        $acme = $this->tenant('acme');
-        $inAcme = $this->admin($acme);
-        $inBeta = $this->member($beta, $inAcme->email);
+        $this->tenant('beta');
+        $user = $this->admin($this->tenant('acme'));
         $before = count($this->mails());
-        $this->api('POST', 'auth/forgot-password', ['email' => strtoupper($inAcme->email)])->assertStatus(202);
-        $links = [];
-        foreach (array_slice($this->mails(), $before) as $mail) {
-            preg_match('/#token=(\S+)/', $mail, $token);
-            preg_match('/pour vous connecter : (\S+)/', $mail, $slug);
-            $links[$slug[1]] = $token[1];
-        }
-        $this->assertEqualsCanonicalizing(['acme', 'beta'], array_keys($links));
-        $this->api('POST', 'auth/reset-password', ['reset_token' => $links['beta'], 'password' => self::NEW_PASSWORD,
+        $this->api('POST', 'auth/forgot-password', ['email' => strtoupper($user->email)])->assertStatus(202);
+        $this->assertCount($before + 1, $this->mails());
+        $this->api('POST', 'auth/reset-password', ['reset_token' => $this->mailedToken(), 'password' => self::NEW_PASSWORD,
             'password_confirmation' => self::NEW_PASSWORD])->assertOk();
-        $this->login($inBeta, self::NEW_PASSWORD)->assertOk();
-        $this->login($inAcme)->assertOk(); // l'autre compte n'a pas changé
+        $this->login($user, self::NEW_PASSWORD)->assertOk();
     }
 
     public function test_api12_requests_are_limited(): void
@@ -345,7 +334,7 @@ class AuthTest extends TestCase
 
     public function test_qa03_unknown_fields_https_and_404_are_handled(): void
     {
-        $this->api('POST', 'auth/login', ['tenant_slug' => 'a', 'email' => 'a@a.com', 'password' => 'x', 'admin' => true])
+        $this->api('POST', 'auth/login', ['email' => 'a@a.com', 'password' => 'x', 'admin' => true])
             ->assertUnprocessable()->assertJsonStructure(['errors' => ['admin']]);
         $this->api('GET', 'inconnue')->assertNotFound()->assertJsonPath('code', 'NOT_FOUND');
         config(['lesnormes.force_https' => true]);

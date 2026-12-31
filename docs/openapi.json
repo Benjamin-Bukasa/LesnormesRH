@@ -902,7 +902,7 @@
         "tags": [
           "Authentification"
         ],
-        "summary": "API-03 Connexion (SUPER_ADMIN : tenant_slug = platform)",
+        "summary": "API-03 Connexion",
         "operationId": "post_auth_login",
         "security": [],
         "requestBody": {
@@ -913,15 +913,10 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "tenant_slug",
                   "email",
                   "password"
                 ],
                 "properties": {
-                  "tenant_slug": {
-                    "type": "string",
-                    "maxLength": 63
-                  },
                   "email": {
                     "type": "string",
                     "format": "email",

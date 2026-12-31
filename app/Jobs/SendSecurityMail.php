@@ -43,7 +43,7 @@ class SendSecurityMail implements ShouldBeEncrypted, ShouldQueue
                 "Un compte vous a été créé pour {$user->tenant->name}.\n\n"
                 ."Définissez votre mot de passe ici (lien valable 24 heures, utilisable une seule fois) :\n"
                 ."$front/activate#token={$this->secret}\n\n"
-                ."Identifiant de votre entreprise : {$user->tenant->slug}"],
+                ."Vous vous connecterez ensuite avec cet email : {$user->email}"],
             'signup_online' => ['Votre inscription à LesnormesRH',
                 "L'inscription de {$user->tenant->name} est enregistrée. Votre compte sera activé dès la confirmation du paiement.\n\n"
                 ."Payer ou suivre votre inscription :\n$front/signup#token={$this->secret}"],
@@ -59,7 +59,7 @@ class SendSecurityMail implements ShouldBeEncrypted, ShouldQueue
             'password_reset' => ['Réinitialisation de votre mot de passe',
                 "Choisissez un nouveau mot de passe ici (lien valable 15 minutes, utilisable une seule fois) :\n"
                 ."$front/reset-password#token={$this->secret}\n\n"
-                ."Compte concerné : {$user->tenant->name}\nIdentifiant de l'entreprise pour vous connecter : {$user->tenant->slug}\n\n"
+                ."Compte concerné : {$user->tenant->name}\n\n"
                 ."Si vous n'avez rien demandé, ignorez ce message."],
             'otp' => ['Votre code de vérification',
                 "Votre code : {$this->secret}\n\nIl est valable 5 minutes. Ne le communiquez à personne."],

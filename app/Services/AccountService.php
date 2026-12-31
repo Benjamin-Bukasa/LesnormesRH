@@ -28,8 +28,8 @@ class AccountService
                 $role = $this->assignableRole($actor, $data['role_id']);
                 $this->assertEmployee($actor, $data['employee_id'] ?? null);
 
-                if ($tenant->users()->where('email', $data['email'])->exists()) {
-                    throw $this->emailTaken();
+                if (User::where('email', $data['email'])->exists()) {
+                    throw self::emailTaken();
                 }
                 if (self::usedSeats($tenant) >= $tenant->currentSubscription()->max_users) {
                     throw new ApiException(409, 'USER_LIMIT_REACHED', "Le nombre maximal d'utilisateurs de l'abonnement est atteint.");
@@ -48,7 +48,7 @@ class AccountService
                 return $user;
             });
         } catch (UniqueConstraintViolationException) {
-            throw $this->emailTaken();
+            throw self::emailTaken();
         }
     }
 
@@ -244,7 +244,7 @@ class AccountService
         }
     }
 
-    private function emailTaken(): ApiException
+    public static function emailTaken(): ApiException
     {
         return new ApiException(409, 'EMAIL_ALREADY_USED', 'Un compte existe déjà avec cet email.');
     }

@@ -64,7 +64,10 @@ class TenantService
                 return ['tenant' => $tenant, 'registration_token' => $token];
             });
         } catch (UniqueConstraintViolationException) {
-            throw new ApiException(409, 'SLUG_ALREADY_USED', 'Cet identifiant est déjà utilisé.');
+            if (Tenant::where('slug', $data['slug'])->exists()) {
+                throw new ApiException(409, 'SLUG_ALREADY_USED', 'Cet identifiant est déjà utilisé.');
+            }
+            throw AccountService::emailTaken();
         }
     }
 
