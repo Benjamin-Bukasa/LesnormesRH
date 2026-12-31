@@ -1680,7 +1680,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"inconnu@example.com\"\n}",
+              "raw": "{\n  \"email\": \"inconnu@example.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1732,7 +1732,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_slug\": \"{{slug}}\",\n  \"email\": \"{{admin_email}}\"\n}",
+              "raw": "{\n  \"email\": \"{{admin_email}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

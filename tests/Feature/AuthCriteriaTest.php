@@ -21,7 +21,7 @@ class AuthCriteriaTest extends TestCase
 {
     private function forgot(User $user): string
     {
-        $this->api('POST', 'auth/forgot-password', ['tenant_slug' => $user->tenant->slug, 'email' => $user->email])->assertStatus(202);
+        $this->api('POST', 'auth/forgot-password', ['email' => $user->email])->assertStatus(202);
 
         return $this->mailedToken();
     }
@@ -131,7 +131,7 @@ class AuthCriteriaTest extends TestCase
         $user = $this->admin($this->tenant());
         Queue::fake();
         foreach ([$user->email, 'absent@acme.com'] as $email) {
-            $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => $email])->assertStatus(202);
+            $this->api('POST', 'auth/forgot-password', ['email' => $email])->assertStatus(202);
         }
         Queue::assertPushed(RequestPasswordReset::class, 2);
         $this->assertDatabaseMissing('security_tokens', ['purpose' => 'PASSWORD_RESET']);

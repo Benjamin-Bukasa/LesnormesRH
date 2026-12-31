@@ -8,6 +8,7 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 ## Choix à valider
 
 - **Inscription publique :** les entreprises peuvent s'inscrire elles-mêmes, contrairement aux règles du référentiel (API-25-01).
+- **Mot de passe oublié (API-12) :** seul l'email est demandé, sans `tenant_slug`, contrairement au référentiel. Si l'email a un compte dans plusieurs entreprises, un lien distinct est envoyé pour chacun.
 - **Codes HTTP :** un lien d'activation invalide renvoie toujours 401, jamais 400. `POST /auth/refresh` peut aussi renvoyer 422.
 - **2FA récent (API-14-01) :** il doit dater de moins de 15 minutes. Sinon, il faut se reconnecter avant de changer de mot de passe.
 - **SUPER_ADMIN :** il se connecte avec `tenant_slug = platform`.

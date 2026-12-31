@@ -47,7 +47,7 @@ class AuthController
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        $this->auth->forgotPassword($request->validated('tenant_slug'), $request->validated('email'));
+        $this->auth->forgotPassword($request->validated('email'));
 
         return $this->message('Si ce compte existe, un email de réinitialisation a été envoyé.', 202);
     }

@@ -1577,14 +1577,9 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "tenant_slug",
                   "email"
                 ],
                 "properties": {
-                  "tenant_slug": {
-                    "type": "string",
-                    "maxLength": 63
-                  },
                   "email": {
                     "type": "string",
                     "format": "email",

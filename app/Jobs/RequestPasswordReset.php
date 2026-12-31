@@ -17,10 +17,10 @@ class RequestPasswordReset implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(private string $slug, private string $email, private ?string $ip) {}
+    public function __construct(private string $email, private ?string $ip) {}
 
     public function handle(AuthService $auth): void
     {
-        $auth->sendPasswordReset($this->slug, $this->email, $this->ip);
+        $auth->sendPasswordReset($this->email, $this->ip);
     }
 }

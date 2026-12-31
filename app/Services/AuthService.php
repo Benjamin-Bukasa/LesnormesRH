@@ -75,23 +75,25 @@ class AuthService
         });
     }
 
-    public function forgotPassword(string $slug, string $email): void
+    public function forgotPassword(string $email): void
     {
         Throttle::hit('forgot-ip:'.request()->ip(), config('lesnormes.limits.password_per_ip'));
-        Throttle::hit('forgot:'.Throttle::accountKey($slug, $email), config('lesnormes.limits.forgot_per_account'));
-        RequestPasswordReset::dispatch($slug, $email, request()->ip());
+        Throttle::hit('forgot:'.hash('sha256', $email), config('lesnormes.limits.forgot_per_account'));
+        RequestPasswordReset::dispatch($email, request()->ip());
     }
 
     /** Exécuté par la file d'attente, voir RequestPasswordReset. */
-    public function sendPasswordReset(string $slug, string $email, ?string $ip): void
+    public function sendPasswordReset(string $email, ?string $ip): void
     {
-        $user = $this->findUser($slug, $email);
-        if ($user === null || ! $user->isActive() || ! AccessPolicy::tenantIsUsable($user->tenant)) {
-            return;
-        }
-        Tx::run(function () use ($user, $ip) {
-            $this->accounts->issueToken($user, Purpose::PasswordReset, config('lesnormes.password_reset_ttl'), 'password_reset');
-            Audit::log('PASSWORD_RESET_REQUESTED', $user, ip: $ip);
+        // Un email n'est unique que par entreprise : s'il a plusieurs comptes, chacun reçoit son propre lien.
+        $users = User::with('tenant')->where('email', $email)->get()
+            ->filter(fn (User $user) => $user->isActive() && AccessPolicy::tenantIsUsable($user->tenant));
+
+        Tx::run(function () use ($users, $ip) {
+            foreach ($users as $user) {
+                $this->accounts->issueToken($user, Purpose::PasswordReset, config('lesnormes.password_reset_ttl'), 'password_reset');
+                Audit::log('PASSWORD_RESET_REQUESTED', $user, ip: $ip);
+            }
         });
     }
 

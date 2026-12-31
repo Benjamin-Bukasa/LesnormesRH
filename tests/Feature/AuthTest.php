@@ -176,20 +176,41 @@ class AuthTest extends TestCase
     public function test_api12_response_never_reveals_the_account(): void
     {
         $this->tenant();
-        $ask = fn ($slug, $email) => $this->api('POST', 'auth/forgot-password', ['tenant_slug' => $slug, 'email' => $email])
+        $ask = fn ($email) => $this->api('POST', 'auth/forgot-password', ['email' => $email])
             ->assertStatus(202)->getContent();
         $before = count($this->mails());
-        $this->assertSame($ask('acme', 'absent@acme.com'), $ask('inconnue', 'admin@acme.com'));
+        $this->assertSame($ask('absent@acme.com'), $ask('absent@inconnue.com'));
         $this->assertCount($before, $this->mails());
-        $this->assertSame($ask('acme', 'absent@acme.com'), $ask('acme', 'admin@acme.com'));
+        $this->assertSame($ask('absent@acme.com'), $ask('admin@acme.com'));
         $this->assertCount($before + 1, $this->mails());
-        $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => 'pas-un-email'])->assertUnprocessable();
+        $this->api('POST', 'auth/forgot-password', ['email' => 'pas-un-email'])->assertUnprocessable();
+    }
+
+    public function test_api12_the_email_alone_is_enough_and_each_account_gets_its_own_link(): void
+    {
+        $beta = $this->tenant('beta');
+        $acme = $this->tenant('acme');
+        $inAcme = $this->admin($acme);
+        $inBeta = $this->member($beta, $inAcme->email);
+        $before = count($this->mails());
+        $this->api('POST', 'auth/forgot-password', ['email' => strtoupper($inAcme->email)])->assertStatus(202);
+        $links = [];
+        foreach (array_slice($this->mails(), $before) as $mail) {
+            preg_match('/#token=(\S+)/', $mail, $token);
+            preg_match('/pour vous connecter : (\S+)/', $mail, $slug);
+            $links[$slug[1]] = $token[1];
+        }
+        $this->assertEqualsCanonicalizing(['acme', 'beta'], array_keys($links));
+        $this->api('POST', 'auth/reset-password', ['reset_token' => $links['beta'], 'password' => self::NEW_PASSWORD,
+            'password_confirmation' => self::NEW_PASSWORD])->assertOk();
+        $this->login($inBeta, self::NEW_PASSWORD)->assertOk();
+        $this->login($inAcme)->assertOk(); // l'autre compte n'a pas changé
     }
 
     public function test_api12_requests_are_limited(): void
     {
         $this->tenant();
-        $ask = fn () => $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => 'admin@acme.com']);
+        $ask = fn () => $this->api('POST', 'auth/forgot-password', ['email' => 'admin@acme.com']);
         foreach (range(1, 3) as $i) {
             $ask()->assertStatus(202);
         }
@@ -201,7 +222,7 @@ class AuthTest extends TestCase
         $user = $this->admin($this->tenant());
         $user->update(['two_factor_enabled' => false]);
         $access = $this->accessToken($user);
-        $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => $user->email]);
+        $this->api('POST', 'auth/forgot-password', ['email' => $user->email]);
         $token = $this->mailedToken();
         $body = ['reset_token' => $token, 'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD];
 
@@ -218,7 +239,7 @@ class AuthTest extends TestCase
     public function test_api13_token_expires_after_15_minutes(): void
     {
         $user = $this->admin($this->tenant());
-        $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => $user->email]);
+        $this->api('POST', 'auth/forgot-password', ['email' => $user->email]);
         $token = $this->mailedToken();
         $this->travel(16)->minutes();
         $this->api('POST', 'auth/reset-password', ['reset_token' => $token, 'password' => self::NEW_PASSWORD,
@@ -351,7 +372,7 @@ class AuthTest extends TestCase
     {
         $user = $this->admin($this->tenant());
         config(['queue.default' => 'database']);
-        $this->api('POST', 'auth/forgot-password', ['tenant_slug' => 'acme', 'email' => $user->email])->assertStatus(202);
+        $this->api('POST', 'auth/forgot-password', ['email' => $user->email])->assertStatus(202);
         // Deux tâches successives : recherche du compte, puis envoi de l'email.
         foreach ([$user->email, $user->id] as $private) {
             $payload = DB::table('jobs')->value('payload');
