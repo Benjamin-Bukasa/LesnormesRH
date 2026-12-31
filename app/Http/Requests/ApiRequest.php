@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Closure;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
@@ -13,6 +14,9 @@ abstract class ApiRequest extends FormRequest
     protected const PLAIN_NAME = 'not_regex:~[\p{C}<>/@]|www\.|\.\p{L}{2,}~iu';
 
     protected const PLAIN_COMPANY = 'not_regex:~[\p{C}<>]|://|www\.~iu';
+
+    /** « : » est réservé aux références des paiements en ligne. */
+    protected const PAYMENT_REFERENCE = ['string', 'min:3', 'max:150', 'regex:/^[^:\p{C}]+$/uD'];
 
     abstract public function rules(): array;
 
@@ -42,6 +46,16 @@ abstract class ApiRequest extends FormRequest
                 $validator->errors()->add((string) $field, 'Champ non autorisé. Champs acceptés : '.(implode(', ', $allowed) ?: 'aucun').'.');
             }
         }];
+    }
+
+    /** Pour une modification partielle : un corps vide est refusé. */
+    protected function requireOne(): Closure
+    {
+        return function (Validator $validator) {
+            if ($this->all() === []) {
+                $validator->errors()->add('body', 'Renseignez au moins un champ à modifier.');
+            }
+        };
     }
 
     protected function newPassword(string $confirmation = 'password_confirmation'): array

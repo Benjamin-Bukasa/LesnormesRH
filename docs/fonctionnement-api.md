@@ -1,7 +1,7 @@
 # Fonctionnement de l'API LesnormesRH
 
 LesnormesRH est une application RH utilisée par plusieurs entreprises, chacune avec son abonnement.
-Cette API REST gère l'inscription des entreprises, la connexion et les comptes. Une interface web, une application
+Cette API REST gère les entreprises, leurs abonnements, la connexion et les comptes. Une interface web, une application
 mobile ou un autre projet peut l'utiliser.
 
 - **Adresse de base :** `/api/v1`
@@ -14,8 +14,8 @@ mobile ou un autre projet peut l'utiliser.
 
 | Rôle | Qui | Droits |
 | --- | --- | --- |
-| `SUPER_ADMIN` | Propriétaire de la plateforme | Lister et valider les entreprises, renvoyer la première invitation |
-| `TENANT_ADMIN` | Administrateur d'une entreprise | Gérer les comptes de son entreprise |
+| `SUPER_ADMIN` | Propriétaire de la plateforme | Créer, valider, modifier et suspendre les entreprises, gérer leurs abonnements |
+| `TENANT_ADMIN` | Administrateur d'une entreprise | Gérer les comptes, la fiche et l'abonnement de son entreprise |
 | `EMPLOYEE` | Employé | Gérer son propre accès : mot de passe, 2FA, profil |
 
 Un compte a un seul rôle et appartient à une seule entreprise. Un email ne sert qu'à un seul compte sur toute la
@@ -44,6 +44,9 @@ flowchart TD
 4. `POST /auth/activate` enregistre le mot de passe choisi. Il faut ensuite se connecter.
 
 Aucun vrai prestataire de paiement n'est encore branché. En développement, `php artisan payment:simulate` en simule un.
+
+Le SUPER_ADMIN peut aussi créer lui-même une entreprise avec `POST /tenants`, puis son abonnement avec
+`POST /subscriptions`. Un premier email annonce la création ; le lien d'activation utilisable part quand l'abonnement est actif.
 
 Un employé suit le même parcours à partir de l'invitation, envoyée dès que son administrateur crée son compte.
 
@@ -106,6 +109,25 @@ Une session dure 30 jours au maximum, même si elle est utilisée. `POST /auth/l
 - Une suspension ou un changement de rôle ferme aussitôt les sessions de la personne.
 - Le dernier administrateur actif ne peut être ni suspendu, ni désactivé, ni rétrogradé.
 
+## Abonnements
+
+| Statut | Signification |
+| --- | --- |
+| `PENDING` | Demandé, paiement pas encore confirmé |
+| `ACTIVE` | En cours |
+| `SCHEDULED` | Payé, commencera à la fin de la période en cours |
+| `CANCELLED` | Annulé ; l'accès reste ouvert jusqu'à la fin de la période payée |
+| `EXPIRED` | Terminé |
+
+- **Renouveler :** `POST /subscriptions/{id}/renew` ajoute une période à la suite de la précédente : aucun jour payé n'est perdu.
+- **Confirmer le paiement :** en ligne avec `POST /subscriptions/{id}/payment`, ou par le SUPER_ADMIN avec
+  `POST /tenants/{id}/approve`. Une référence donnée par l'entreprise est seulement transmise au SUPER_ADMIN : elle n'active rien.
+- **SUPER_ADMIN :** s'il donne `payment_reference` en créant ou en renouvelant, l'abonnement est activé aussitôt.
+- **Une seule demande en attente** par entreprise, et une référence de paiement ne sert qu'une fois.
+- **Après expiration,** plus personne dans l'entreprise ne peut se connecter. Seul le SUPER_ADMIN peut alors renouveler :
+  l'interface doit donc prévenir l'administrateur avant la date `access_ends_at`.
+- **Suspendre une entreprise** ferme toutes ses sessions sans rien effacer. La réactiver demande un abonnement valide.
+
 ## Toutes les routes
 
 ### Publiques ou protégées par un jeton reçu
@@ -148,13 +170,27 @@ Une session dure 30 jours au maximum, même si elle est utilisée. `POST /auth/l
 | `PATCH /users/{id}/status` | Suspendre, réactiver ou désactiver |
 | `PATCH /users/{id}/role` | Changer le rôle |
 | `POST /users/{id}/invitation/resend` | Renvoyer l'invitation |
+| `GET /tenants/{id}` | Voir la fiche de son entreprise |
+| `PATCH /tenants/{id}` | Modifier le nom ou l'email de son entreprise |
+| `POST /subscriptions` | Demander un abonnement |
+| `GET /subscriptions/current` | Voir l'abonnement en cours |
+| `GET /subscriptions/usage` | Voir le nombre de comptes utilisés |
+| `POST /subscriptions/{id}/renew` | Demander un renouvellement |
+| `POST /subscriptions/{id}/payment` | Payer en ligne une demande en attente |
+| `POST /subscriptions/{id}/cancel` | Annuler l'abonnement |
 
 ### SUPER_ADMIN
 
 | Route | Rôle |
 | --- | --- |
 | `GET /tenants` | Lister et rechercher les entreprises |
-| `POST /tenants/{id}/approve` | Valider une entreprise après paiement |
+| `POST /tenants` | Créer une entreprise |
+| `GET /tenants/{id}` | Voir une entreprise |
+| `PATCH /tenants/{id}` | Modifier son nom ou son email |
+| `PATCH /tenants/{id}/status` | Suspendre ou réactiver |
+| `POST /tenants/{id}/approve` | Valider une inscription ou un renouvellement après paiement |
+| `POST /subscriptions` | Créer un abonnement, avec `tenant_id` |
+| `POST /subscriptions/{id}/renew`, `/payment` ou `/cancel` | Renouveler, faire payer ou annuler |
 | `POST /tenants/{id}/invitation/resend` | Renvoyer l'invitation du premier administrateur |
 
 ## Réponses et erreurs
@@ -196,9 +232,6 @@ trouve dans l'adresse, après `#token=`.
 
 ## Pas encore disponible
 
-- Créer une entreprise en tant que SUPER_ADMIN (API-25), en consulter une, la modifier ou changer son statut (API-27 à API-29).
-- Créer, consulter, renouveler ou annuler un abonnement (API-30 à API-33), et suivre son utilisation (API-35). Sans
-  renouvellement, l'accès d'une entreprise s'arrête à la fin de la période payée.
+- Le prélèvement automatique : `auto_renew` est enregistré, mais chaque renouvellement doit être demandé et payé.
 - Lister les rôles : le `role_id` demandé pour créer un compte n'est donné par aucune route dédiée.
 - Un vrai prestataire de paiement.
-- Les essais sur une vraie base PostgreSQL restent à faire.

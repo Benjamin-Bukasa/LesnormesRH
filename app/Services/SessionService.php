@@ -126,6 +126,15 @@ class SessionService
             ->update(['revoked_at' => now()]);
     }
 
+    /** Suspension d'une entreprise : toutes ses sessions et vérifications en cours tombent. */
+    public function revokeTenant(string $tenantId, string $reason): void
+    {
+        AuthSession::where('tenant_id', $tenantId)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'revoked_reason' => $reason]);
+        OtpChallenge::where('tenant_id', $tenantId)->whereNull('consumed_at')->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
+    }
+
     public function revokeTokens(User $user, Purpose $purpose): void
     {
         SecurityToken::where('user_id', $user->id)->where('purpose', $purpose)

@@ -1,8 +1,8 @@
 # LesnormesRH – API REST
 
 API Laravel 13 (PHP 8.3 ou plus) de l'application RH SaaS multi-entreprises.
-La branche `Modules_auth` couvre API-01 à API-24 du référentiel (authentification, 2FA, utilisateurs et invitations),
-API-26, API-34, et l'inscription publique des entreprises avec paiement en ligne ou validation manuelle.
+La branche `Modules_auth` couvre API-01 à API-35 du référentiel (authentification, 2FA, utilisateurs, entreprises et abonnements),
+et l'inscription publique des entreprises avec paiement en ligne ou validation manuelle.
 
 ## Installation
 

@@ -17,7 +17,7 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 
 ## Contrôles transversaux encore ouverts
 
-- **QA-10 :** les essais de requêtes simultanées ne sont pas encore automatisés. Faits sur MariaDB, ils sont à refaire sur PostgreSQL, la base retenue.
+- **QA-10 :** les essais de requêtes simultanées ne sont pas encore automatisés. Ils ont été faits à la main sur PostgreSQL 17 le 31/12/2026.
 - **QA-11 :** la revue de code reste à faire.
 - **QA-12 :** le déploiement en recette et l'analyse de vulnérabilités restent à faire.
 
@@ -31,7 +31,7 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 | API-01-04 | Entreprise active et abonnement valide | `test_api01_expired_or_cancelled_subscription` |
 | API-01-05 | Abonnement expiré : 403, aucun compte créé | `test_api01_expired_or_cancelled_subscription` |
 | API-01-06 | Quota atteint : 409 | `test_api01_quota_counts_pending_and_suspended_but_not_deactivated` |
-| API-01-07 | Réservation de place atomique | Essai manuel, requêtes simultanées sur MariaDB (29/12/2026) |
+| API-01-07 | Réservation de place atomique | Essai manuel, requêtes simultanées sur PostgreSQL 17 (31/12/2026) |
 | API-01-08 | Champs requis validés | `test_api01_refuses_forbidden_and_invalid_fields` |
 | API-01-09 | Email normalisé et unique en base | `test_api01_email_is_unique_on_the_whole_platform` |
 | API-01-10 | Téléphone et UUID vérifiés | `test_api01_refuses_forbidden_and_invalid_fields` |
@@ -82,7 +82,7 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 | API-05-01 | Challenge lié au motif, 5 minutes | `test_api05_challenge_expires_after_five_minutes` |
 | API-05-02 | Code à usage unique, zéros conservés | `test_api05_leading_zeros_are_kept` |
 | API-05-03 | 5 échecs : blocage de 15 minutes | `test_api05_five_failures_lock_even_across_challenges_and_resends` |
-| API-05-04 | Consommation atomique | Essai manuel, requêtes simultanées sur MariaDB (29/12/2026) |
+| API-05-04 | Consommation atomique | Essai manuel, requêtes simultanées sur PostgreSQL 17 (31/12/2026) |
 | API-05-05 | Droits revérifiés | `test_api05_rechecks_account_and_tenant` |
 | API-05-06 | Jetons renvoyés après succès | `test_api05_otp_opens_a_session_once` |
 

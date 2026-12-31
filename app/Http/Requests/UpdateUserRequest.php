@@ -2,8 +2,6 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\Validator;
-
 class UpdateUserRequest extends ApiRequest
 {
     public function rules(): array
@@ -19,10 +17,6 @@ class UpdateUserRequest extends ApiRequest
 
     public function after(): array
     {
-        return [...parent::after(), function (Validator $validator) {
-            if ($this->all() === []) {
-                $validator->errors()->add('body', 'Renseignez au moins un champ à modifier.');
-            }
-        }];
+        return [...parent::after(), $this->requireOne()];
     }
 }

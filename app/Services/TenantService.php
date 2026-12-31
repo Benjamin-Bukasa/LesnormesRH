@@ -17,7 +17,11 @@ use RuntimeException;
 
 class TenantService
 {
-    public function __construct(private AccountService $accounts) {}
+    public function __construct(
+        private AccountService $accounts,
+        private SubscriptionService $subscriptions,
+        private SessionService $sessions,
+    ) {}
 
     /**
      * Inscription publique : tout reste en attente jusqu'au paiement en ligne ou à la validation manuelle.
@@ -30,17 +34,7 @@ class TenantService
             ?? throw ApiException::invalid('plan_id', "Ce plan n'existe pas.");
         try {
             return Tx::run(function () use ($data, $plan) {
-                $tenant = Tenant::create([
-                    'name' => $data['name'], 'slug' => $data['slug'], 'email' => $data['email'], 'status' => Tenant::INACTIVE,
-                    'registration_token_hash' => Secrets::hash($token = Secrets::token()),
-                ]);
-                $admin = $tenant->roles()->create([
-                    'code' => Role::TENANT_ADMIN, 'name' => 'Administrateur',
-                    'permissions' => Permission::forTenantAdmin(), 'is_system' => true,
-                ]);
-                $tenant->roles()->create([
-                    'code' => Role::EMPLOYEE, 'name' => 'Employé', 'permissions' => [], 'is_system' => true,
-                ]);
+                [$tenant, $user] = $this->provision($data, $token = Secrets::token());
                 $tenant->subscriptions()->create([
                     'plan_id' => $plan->id,
                     'billing_cycle' => $data['billing_cycle'],
@@ -48,13 +42,6 @@ class TenantService
                     'amount' => $data['billing_cycle'] === 'ANNUAL' ? $plan->price_annual : $plan->price_monthly,
                     'currency' => $plan->currency,
                     'max_users' => $plan->max_users,
-                ]);
-                $user = $tenant->users()->create([
-                    'role_id' => $admin->id,
-                    'first_name' => $data['contact_first_name'],
-                    'last_name' => $data['contact_last_name'],
-                    'email' => $data['contact_email'],
-                    'status' => UserStatus::Pending,
                 ]);
                 Audit::log('TENANT_REGISTERED', $user);
                 $online = $data['payment_method'] === 'ONLINE';
@@ -64,47 +51,132 @@ class TenantService
                 return ['tenant' => $tenant, 'registration_token' => $token];
             });
         } catch (UniqueConstraintViolationException) {
-            if (Tenant::where('slug', $data['slug'])->exists()) {
-                throw new ApiException(409, 'SLUG_ALREADY_USED', 'Cet identifiant est déjà utilisé.');
-            }
-            throw AccountService::emailTaken();
+            throw $this->duplicate($data);
         }
+    }
+
+    /** Création par le SUPER_ADMIN (API-25) : INACTIVE jusqu'à l'activation d'un abonnement. */
+    public function create(User $actor, array $data): Tenant
+    {
+        try {
+            return Tx::run(function () use ($actor, $data) {
+                [$tenant, $admin] = $this->provision($data);
+                $this->accounts->invite($admin, 'invitation_pending');
+                Audit::log('TENANT_CREATED', $admin, $actor);
+
+                return $tenant;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw $this->duplicate($data);
+        }
+    }
+
+    public function update(User $actor, string $id, array $data): Tenant
+    {
+        $this->accessible($actor, $id);
+
+        return Tx::run(function () use ($actor, $id, $data) {
+            $tenant = Tenant::lockForUpdate()->findOrFail($id);
+            $tenant->update($data);
+            Audit::log('TENANT_UPDATED', null, $actor, context: ['fields' => array_keys($data)], tenantId: $id);
+
+            return $tenant;
+        });
+    }
+
+    /** ACTIVE <-> SUSPENDED. Une entreprise INACTIVE s'ouvre seulement par l'activation de son abonnement. */
+    public function changeStatus(User $actor, string $id, string $next, ?string $reason): Tenant
+    {
+        $this->find($id);
+
+        return Tx::run(function () use ($actor, $id, $next, $reason) {
+            $tenant = Tenant::lockForUpdate()->findOrFail($id);
+            $previous = $tenant->status;
+            if ($previous !== ($next === Tenant::ACTIVE ? Tenant::SUSPENDED : Tenant::ACTIVE)) {
+                throw $this->conflict('INVALID_STATUS_TRANSITION', "Ce changement de statut n'est pas autorisé.");
+            }
+            if ($next === Tenant::ACTIVE && $tenant->currentSubscription() === null) {
+                throw $this->conflict('SUBSCRIPTION_INACTIVE', "Renouvelez d'abord l'abonnement de cette entreprise.");
+            }
+            $tenant->update(['status' => $next]);
+            if ($next === Tenant::SUSPENDED) {
+                $this->sessions->revokeTenant($id, 'TENANT_SUSPENDED');
+            }
+            Audit::log('TENANT_STATUS_CHANGED', null, $actor, tenantId: $id,
+                context: ['from' => $previous, 'to' => $next, 'reason' => $reason]);
+
+            return $tenant;
+        });
+    }
+
+    /** Toute entreprise pour le SUPER_ADMIN, la sienne pour les autres ; sinon « introuvable ». */
+    public function accessible(User $actor, string $id): Tenant
+    {
+        if ($actor->hasPermission(Permission::PlatformTenantsManage)) {
+            return $this->find($id);
+        }
+        if ($actor->tenant_id !== $id) {
+            if (Tenant::whereKey($id)->exists()) {
+                Audit::crossTenant('tenant', $id);
+            }
+            throw ApiException::notFound();
+        }
+
+        return $actor->tenant;
+    }
+
+    /** @return array{Tenant, User} entreprise INACTIVE, ses rôles et son premier administrateur */
+    private function provision(array $data, ?string $registrationToken = null): array
+    {
+        $tenant = Tenant::create([
+            'name' => $data['name'], 'slug' => $data['slug'], 'email' => $data['email'], 'status' => Tenant::INACTIVE,
+            'registration_token_hash' => $registrationToken === null ? null : Secrets::hash($registrationToken),
+        ]);
+        $admin = $tenant->roles()->create([
+            'code' => Role::TENANT_ADMIN, 'name' => 'Administrateur',
+            'permissions' => Permission::forTenantAdmin(), 'is_system' => true,
+        ]);
+        $tenant->roles()->create([
+            'code' => Role::EMPLOYEE, 'name' => 'Employé', 'permissions' => [], 'is_system' => true,
+        ]);
+        $user = $tenant->users()->create([
+            'role_id' => $admin->id,
+            'first_name' => $data['contact_first_name'],
+            'last_name' => $data['contact_last_name'],
+            'email' => $data['contact_email'],
+            'status' => UserStatus::Pending,
+        ]);
+
+        return [$tenant, $user];
+    }
+
+    private function duplicate(array $data): ApiException
+    {
+        return Tenant::where('slug', $data['slug'])->exists()
+            ? $this->conflict('SLUG_ALREADY_USED', 'Cet identifiant est déjà utilisé.')
+            : AccountService::emailTaken();
     }
 
     /**
      * À appeler seulement après vérification du paiement par la plateforme (API-30-04/05) :
-     * active l'abonnement et l'entreprise, puis invite le premier administrateur.
+     * active l'abonnement ou le renouvellement en attente et, si besoin, ouvre l'entreprise.
      */
     public function approve(string $slug, string $paymentReference, ?User $actor = null): Tenant
     {
-        return Tx::run(function () use ($slug, $paymentReference, $actor) {
-            $tenant = Tenant::where('slug', $slug)->where('is_platform', false)->lockForUpdate()->first()
-                ?? throw ApiException::notFound();
-            if ($tenant->status !== Tenant::INACTIVE) {
-                throw $this->conflict('TENANT_NOT_PENDING', "Cette entreprise n'est pas en attente de validation.");
-            }
-            $subscription = $tenant->subscriptions()->where('status', Subscription::PENDING)->lockForUpdate()->first()
-                ?? throw $this->conflict('SUBSCRIPTION_NOT_PENDING', 'Aucun abonnement en attente.');
-            if (Subscription::where('payment_reference', $paymentReference)->exists()) {
-                throw $this->conflict('PAYMENT_ALREADY_USED', 'Cette référence de paiement a déjà été traitée.');
-            }
+        try {
+            return Tx::run(function () use ($slug, $paymentReference, $actor) {
+                $tenant = Tenant::where('slug', $slug)->where('is_platform', false)->lockForUpdate()->first()
+                    ?? throw ApiException::notFound();
+                if ($tenant->status !== Tenant::INACTIVE && $this->subscriptions->pending($tenant) === null) {
+                    throw $this->conflict('TENANT_NOT_PENDING', "Cette entreprise n'est pas en attente de validation.");
+                }
+                $this->subscriptions->confirm($tenant, $paymentReference, $actor);
 
-            $start = now();
-            $subscription->update([
-                'status' => Subscription::ACTIVE,
-                'payment_reference' => $paymentReference,
-                'starts_at' => $start,
-                'ends_at' => $subscription->billing_cycle === 'ANNUAL'
-                    ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow(),
-            ]);
-            $tenant->update(['status' => Tenant::ACTIVE]);
-            $admin = $tenant->users()->where('status', UserStatus::Pending)
-                ->whereHas('role', fn ($q) => $q->where('code', Role::TENANT_ADMIN))->firstOrFail();
-            $this->accounts->invite($admin);
-            Audit::log('TENANT_APPROVED', $admin, $actor, context: ['payment_reference' => $paymentReference]);
-
-            return $tenant;
-        });
+                return $tenant;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw $this->conflict('PAYMENT_ALREADY_USED', 'Cette référence de paiement a déjà été traitée.');
+        }
     }
 
     public function find(string $id): Tenant
@@ -140,7 +212,7 @@ class TenantService
     }
 
     /** Prévient les SUPER_ADMIN actifs. */
-    public function alertPlatform(string $template, Tenant $tenant): void
+    public static function alertPlatform(string $template, Tenant $tenant): void
     {
         User::where('status', UserStatus::Active)
             ->whereHas('role', fn ($q) => $q->where('code', Role::SUPER_ADMIN))

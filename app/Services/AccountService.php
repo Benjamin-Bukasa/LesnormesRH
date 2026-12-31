@@ -141,9 +141,9 @@ class AccountService
     }
 
     /** Révoque les invitations précédentes et en planifie une nouvelle. À appeler dans une transaction. */
-    public function invite(User $user): SecurityToken
+    public function invite(User $user, string $template = 'invitation'): SecurityToken
     {
-        return $this->issueToken($user, Purpose::Invitation, config('lesnormes.invitation_ttl'), 'invitation');
+        return $this->issueToken($user, Purpose::Invitation, config('lesnormes.invitation_ttl'), $template);
     }
 
     public function issueToken(User $user, Purpose $purpose, int $ttl, string $template): SecurityToken

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TenantController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\UserController;
@@ -46,7 +47,30 @@ Route::middleware(Authenticate::class)->group(function () {
     }
     Route::get('users', [UserController::class, 'index'])->middleware(RequirePermission::class.':users.read')->name('users.list'); // API-19
 
+    // SUPER_ADMIN pour toutes les entreprises, administrateur pour la sienne
+    Route::middleware(ValidateUuid::class)->group(function () {
+        Route::get('tenants/{id}', [TenantController::class, 'show'])->middleware(RequirePermission::class.':platform.tenants.manage,tenant.read')->name('tenants.show');       // API-27
+        Route::patch('tenants/{id}', [TenantController::class, 'update'])->middleware(RequirePermission::class.':platform.tenants.manage,tenant.update')->name('tenants.update'); // API-28
+    });
+
+    Route::prefix('subscriptions')->group(function () {
+        Route::middleware(RequirePermission::class.':subscriptions.read')->group(function () {
+            Route::get('current', [SubscriptionController::class, 'current'])->name('subscriptions.current'); // API-31
+            Route::get('usage', [SubscriptionController::class, 'usage'])->name('subscriptions.usage');       // API-35
+        });
+        Route::middleware(RequirePermission::class.':platform.tenants.manage,subscriptions.manage')->group(function () {
+            Route::post('', [SubscriptionController::class, 'store'])->name('subscriptions.create'); // API-30
+            Route::prefix('{id}')->middleware(ValidateUuid::class)->group(function () {
+                Route::post('renew', [SubscriptionController::class, 'renew'])->name('subscriptions.renew');    // API-32
+                Route::post('cancel', [SubscriptionController::class, 'cancel'])->name('subscriptions.cancel'); // API-33
+                Route::post('payment', [SubscriptionController::class, 'pay'])->name('subscriptions.payment');
+            });
+        });
+    });
+
     Route::prefix('tenants')->middleware(RequirePermission::class.':platform.tenants.manage')->group(function () {
+        Route::post('', [TenantController::class, 'store'])->name('tenants.create'); // API-25
+        Route::patch('{id}/status', [TenantController::class, 'changeStatus'])->middleware(ValidateUuid::class)->name('tenants.status'); // API-29
         Route::get('', [TenantController::class, 'index'])->name('tenants.list'); // API-26
         Route::post('{id}/approve', [TenantController::class, 'approve'])->middleware(ValidateUuid::class)->name('tenants.approve');
         Route::post('{id}/invitation/resend', [TenantController::class, 'resendInvitation'])->middleware(ValidateUuid::class)->name('tenants.invitation_resend');

@@ -39,7 +39,7 @@ N'utilisez cette collection que sur une base de test : elle crée des entreprise
    ```sql
    SELECT id FROM roles WHERE tenant_id = 'TENANT_ID' AND code = 'EMPLOYEE';
    ```
-6. Exécuter les dossiers **1b**, **2**, **3** puis **4**, dans cet ordre.
+6. Exécuter les dossiers **1b**, **2**, **3**, **4** puis **5**, dans cet ordre.
 
 Les tests s'enchaînent : lancer les dossiers entiers plutôt que les requêtes une par une.
 Des exécutions répétées peuvent déclencher les limites anti-abus (réponse 429) : attendre 15 minutes,

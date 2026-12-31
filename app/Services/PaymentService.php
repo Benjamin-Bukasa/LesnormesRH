@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
-/** Paiement en ligne de l'inscription ; mène à la même activation que la validation manuelle. */
+/** Paiement en ligne d'une inscription ou d'un renouvellement ; mène à la même activation que la validation manuelle. */
 class PaymentService
 {
     public function __construct(private TenantService $tenants) {}
@@ -37,8 +37,8 @@ class PaymentService
         $payment = Tx::run(function () use ($tenant) {
             $tenant = Tenant::lockForUpdate()->findOrFail($tenant->id);
             $subscription = $tenant->subscriptions()->where('status', Subscription::PENDING)->first();
-            if ($tenant->status !== Tenant::INACTIVE || $subscription === null) {
-                throw new ApiException(409, 'TENANT_NOT_PENDING', "Cette inscription n'attend pas de paiement.");
+            if ($subscription === null) {
+                throw new ApiException(409, 'TENANT_NOT_PENDING', "Aucun abonnement n'attend de paiement.");
             }
 
             return Payment::where('subscription_id', $subscription->id)->where('status', Payment::PENDING)
@@ -103,12 +103,11 @@ class PaymentService
             }
 
             $matches = bccomp($status->amount, (string) $payment->amount, 2) === 0 && $status->currency === $payment->currency;
-            $pending = $tenant->status === Tenant::INACTIVE
-                && Subscription::whereKey($payment->subscription_id)->where('status', Subscription::PENDING)->exists();
+            $pending = Subscription::whereKey($payment->subscription_id)->where('status', Subscription::PENDING)->exists();
             if (! $matches || ! $pending) {
                 $payment->update(['status' => Payment::REVIEW, 'paid_at' => now()]);
                 Audit::log('PAYMENT_REVIEW_REQUIRED', status: Audit::FAILURE, tenantId: $tenant->id, context: [
-                    'payment_id' => $payment->id, 'reason' => $matches ? 'TENANT_NOT_PENDING' : 'AMOUNT_MISMATCH',
+                    'payment_id' => $payment->id, 'reason' => $matches ? 'SUBSCRIPTION_NOT_PENDING' : 'AMOUNT_MISMATCH',
                 ]);
                 $this->tenants->alertPlatform('payment_review', $tenant);
 

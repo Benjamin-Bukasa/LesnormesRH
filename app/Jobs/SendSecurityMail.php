@@ -44,6 +44,12 @@ class SendSecurityMail implements ShouldBeEncrypted, ShouldQueue
                 ."Définissez votre mot de passe ici (lien valable 24 heures, utilisable une seule fois) :\n"
                 ."$front/activate#token={$this->secret}\n\n"
                 ."Vous vous connecterez ensuite avec cet email : {$user->email}"],
+            'invitation_pending' => ['Votre espace LesnormesRH est créé',
+                "L'espace de {$user->tenant->name} est créé. Il sera ouvert dès que votre abonnement sera actif : vous recevrez alors un nouveau lien.\n\n"
+                ."Si votre abonnement est déjà actif, définissez votre mot de passe ici (lien valable 24 heures, utilisable une seule fois) :\n"
+                ."$front/activate#token={$this->secret}"],
+            'subscription_pending' => ['Abonnement à valider',
+                "{$this->secret} demande un abonnement ou un renouvellement.\nVérifiez son paiement, puis validez-le dans l'espace d'administration."],
             'signup_online' => ['Votre inscription à LesnormesRH',
                 "L'inscription de {$user->tenant->name} est enregistrée. Votre compte sera activé dès la confirmation du paiement.\n\n"
                 ."Payer ou suivre votre inscription :\n$front/signup#token={$this->secret}"],

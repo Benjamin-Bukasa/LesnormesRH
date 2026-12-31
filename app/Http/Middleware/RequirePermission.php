@@ -7,14 +7,17 @@ use App\Exceptions\ApiException;
 use Closure;
 use Illuminate\Http\Request;
 
+/** Une seule des permissions citées suffit. */
 class RequirePermission
 {
-    public function handle(Request $request, Closure $next, string $permission): mixed
+    public function handle(Request $request, Closure $next, string ...$permissions): mixed
     {
-        if (! $request->user()->hasPermission(Permission::from($permission))) {
-            throw ApiException::forbidden();
+        foreach ($permissions as $permission) {
+            if ($request->user()->hasPermission(Permission::from($permission))) {
+                return $next($request);
+            }
         }
 
-        return $next($request);
+        throw ApiException::forbidden();
     }
 }
