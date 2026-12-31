@@ -37,10 +37,10 @@ class UserController
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['role_id'] ?? null, fn ($q, $role) => $q->where('role_id', $role))
             ->when($filters['search'] ?? null, function ($q, $search) {
-                $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+                $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)).'%';
                 $q->where(function ($q) use ($like) {
                     foreach (['first_name', 'last_name', 'middle_name', 'email'] as $column) {
-                        $q->orWhereRaw("$column LIKE ? ESCAPE '!'", [$like]);
+                        $q->orWhereRaw("LOWER($column) LIKE ? ESCAPE '!'", [$like]);
                     }
                 });
             })

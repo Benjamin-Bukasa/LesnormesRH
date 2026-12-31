@@ -11,7 +11,7 @@ class UpdateUserRequest extends ApiRequest
         return [
             'first_name' => $this->name('sometimes'),
             'last_name' => $this->name('sometimes'),
-            'middle_name' => ['nullable', 'string', 'max:100'],
+            'middle_name' => ['nullable', 'string', 'max:100', self::PLAIN_NAME],
             'phone_number' => ['nullable', 'string', 'regex:/^\+[1-9]\d{6,14}$/D'],
             'employee_id' => ['nullable', 'uuid'],
         ];

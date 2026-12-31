@@ -83,6 +83,16 @@ class SessionService
         });
     }
 
+    /** Compte désigné par un jeton signé par nous, sans autre contrôle : sert seulement à compter les requêtes. */
+    public function claimedUserId(?string $jwt): ?string
+    {
+        try {
+            return $jwt === null ? null : $this->decode($jwt)->sub;
+        } catch (ApiException) {
+            return null;
+        }
+    }
+
     /** Valide un access token et l'état actuel de la session, du compte et de l'entreprise. */
     public function authenticate(string $jwt): AuthSession
     {
@@ -134,7 +144,8 @@ class SessionService
         RefreshToken::create([
             'session_id' => $session->id,
             'token_hash' => Secrets::hash($refresh),
-            'expires_at' => now()->addSeconds(config('lesnormes.refresh_ttl')),
+            'expires_at' => now()->addSeconds(config('lesnormes.refresh_ttl'))
+                ->min($session->created_at->addSeconds(config('lesnormes.session_max_ttl'))),
         ]);
         $now = now()->timestamp;
         $ttl = config('lesnormes.jwt.ttl');

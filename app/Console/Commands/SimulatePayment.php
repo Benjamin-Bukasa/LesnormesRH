@@ -6,6 +6,7 @@ use App\Models\Payment;
 use App\Payments\SandboxGateway;
 use App\Services\PaymentService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 class SimulatePayment extends Command
 {
@@ -15,7 +16,8 @@ class SimulatePayment extends Command
 
     public function handle(PaymentService $payments): int
     {
-        $payment = Payment::where('provider', 'sandbox')->find($this->argument('payment_id'));
+        $id = $this->argument('payment_id');
+        $payment = Str::isUuid($id) ? Payment::where('provider', 'sandbox')->find($id) : null;
         if ($payment === null || app()->isProduction()) {
             $this->error('Paiement sandbox introuvable, ou commande lancée en production.');
 

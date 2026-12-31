@@ -35,6 +35,7 @@ return [
         'audience' => 'lesnormesrh-api',
     ],
     'refresh_ttl' => 7 * 86400,
+    'session_max_ttl' => 30 * 86400, // durée totale d'une session, renouvellements compris
     'invitation_ttl' => 24 * 3600,
     'password_reset_ttl' => 15 * 60,
 

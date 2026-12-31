@@ -12,11 +12,12 @@ Ce document prépare la recette. La validation finale revient au responsable QA 
 - **Email unique (API-01-09) :** un email ne sert qu'à un seul compte sur toute la plateforme, et non plus par entreprise. Un compte désactivé ou une inscription non payée garde son email.
 - **Codes HTTP :** un lien d'activation invalide renvoie toujours 401, jamais 400. `POST /auth/refresh` peut aussi renvoyer 422.
 - **2FA récent (API-14-01) :** il doit dater de moins de 15 minutes. Sinon, il faut se reconnecter avant de changer de mot de passe.
+- **Durée de session (API-15) :** 7 jours sans activité, et 30 jours au total même en cas d'activité. Le référentiel ne fixe pas de durée totale.
 - **Mots de passe et codes :** les durées et limites proposées par le référentiel sont appliquées telles quelles.
 
 ## Contrôles transversaux encore ouverts
 
-- **QA-10 :** les essais de requêtes simultanées ne sont pas encore automatisés.
+- **QA-10 :** les essais de requêtes simultanées ne sont pas encore automatisés. Faits sur MariaDB, ils sont à refaire sur PostgreSQL, la base retenue.
 - **QA-11 :** la revue de code reste à faire.
 - **QA-12 :** le déploiement en recette et l'analyse de vulnérabilités restent à faire.
 

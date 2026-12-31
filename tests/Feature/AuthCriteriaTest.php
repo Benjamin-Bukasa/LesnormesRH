@@ -193,10 +193,12 @@ class AuthCriteriaTest extends TestCase
     public function test_unsafe_production_settings_are_refused(): void
     {
         $this->app['env'] = 'production';
-        $safe = ['app.debug' => false, 'mail.default' => 'smtp', 'lesnormes.payment.provider' => null];
+        $safe = ['app.debug' => false, 'mail.default' => 'smtp', 'lesnormes.payment.provider' => null,
+            'lesnormes.frontend_url' => 'https://app.example.com'];
         config($safe);
         (new AppServiceProvider($this->app))->boot();
-        foreach (['app.debug' => true, 'mail.default' => 'log', 'lesnormes.payment.provider' => 'sandbox'] as $key => $value) {
+        foreach (['app.debug' => true, 'mail.default' => 'log', 'lesnormes.payment.provider' => 'sandbox',
+            'lesnormes.frontend_url' => 'http://app.example.com'] as $key => $value) {
             config([$key => $value] + $safe);
             try {
                 (new AppServiceProvider($this->app))->boot();

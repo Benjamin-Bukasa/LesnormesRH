@@ -22,8 +22,8 @@ class TenantController
             ->with(['subscriptions' => fn ($q) => $q->latest()])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['search'] ?? null, function ($q, $search) {
-                $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
-                $q->where(fn ($q) => $q->whereRaw("name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("slug LIKE ? ESCAPE '!'", [$like]));
+                $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)).'%';
+                $q->where(fn ($q) => $q->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$like])->orWhereRaw("LOWER(slug) LIKE ? ESCAPE '!'", [$like]));
             })
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(perPage: (int) ($filters['limit'] ?? 20), page: (int) ($filters['page'] ?? 1));

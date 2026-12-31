@@ -76,7 +76,7 @@ class AuthService
 
     public function forgotPassword(string $email): void
     {
-        Throttle::hit('forgot-ip:'.request()->ip(), config('lesnormes.limits.password_per_ip'));
+        Throttle::hit('forgot-ip:'.Throttle::ip(), config('lesnormes.limits.password_per_ip'));
         Throttle::hit('forgot:'.hash('sha256', $email), config('lesnormes.limits.forgot_per_account'));
         RequestPasswordReset::dispatch($email, request()->ip());
     }
@@ -129,7 +129,7 @@ class AuthService
     /** Consomme un jeton à usage unique sous verrou : une seconde utilisation, même simultanée, échoue. */
     private function consume(string $secret, Purpose $purpose, Closure $action): void
     {
-        Throttle::hit('token-ip:'.request()->ip(), config('lesnormes.limits.password_per_ip'));
+        Throttle::hit('token-ip:'.Throttle::ip(), config('lesnormes.limits.password_per_ip'));
         Tx::run(function () use ($secret, $purpose, $action) {
             $found = SecurityToken::where('token_hash', Secrets::hash($secret))->where('purpose', $purpose)->first(['id', 'user_id']);
             if ($found === null) {
@@ -148,7 +148,11 @@ class AuthService
 
     private function findUser(string $email): ?User
     {
-        return User::with('tenant', 'role')->where('email', $email)->first();
+        $user = User::with('tenant', 'role')->where('email', $email)->first();
+
+        // Certaines bases (MySQL, MariaDB) ignorent les accents : sans ce contrôle, « àdmin@ » viserait le compte « admin@ »
+        // avec un compteur d'échecs distinct, ce qui contournerait la limite de tentatives.
+        return $user?->email === $email ? $user : null;
     }
 
     private function invalidToken(): ApiException

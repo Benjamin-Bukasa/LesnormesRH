@@ -10,7 +10,7 @@ class ListPlansRequest extends ApiRequest
     {
         return [
             'billing_cycle' => [Rule::in(['MONTHLY', 'ANNUAL'])],
-            'page' => ['integer', 'min:1'],
+            'page' => ['integer', 'min:1', 'max:1000000'],
             'limit' => ['integer', 'min:1', 'max:100'],
         ];
     }

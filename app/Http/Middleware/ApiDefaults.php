@@ -19,6 +19,12 @@ class ApiDefaults
 
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
+        if ($request->secure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
+        }
+        if (! headers_sent()) {
+            header_remove('X-Powered-By');
+        }
         $this->auditRefusal($request, $response->getStatusCode(), $response->headers->get('X-Error-Code'));
         $response->headers->remove('X-Error-Code');
 

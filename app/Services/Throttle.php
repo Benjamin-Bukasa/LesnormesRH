@@ -33,6 +33,18 @@ class Throttle
         return (int) $hits;
     }
 
+    /** Un abonné IPv6 dispose de tout un bloc /64 : il compte pour une seule adresse. */
+    public static function ip(): string
+    {
+        $ip = (string) request()->ip();
+        $binary = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? inet_pton($ip) : false;
+        if ($binary === false || str_starts_with($binary, str_repeat("\0", 10)."\xff\xff")) {
+            return $ip; // IPv4, y compris notée en IPv6
+        }
+
+        return inet_ntop(substr($binary, 0, 8).str_repeat("\0", 8)).'/64';
+    }
+
     public static function accountKey(string $email): string
     {
         return 'pwd:'.hash('sha256', $email);
@@ -40,14 +52,14 @@ class Throttle
 
     public static function password(string $accountKey): void
     {
-        self::hit('pwd-ip:'.request()->ip(), config('lesnormes.limits.password_per_ip'));
+        self::hit('pwd-ip:'.self::ip(), config('lesnormes.limits.password_per_ip'));
         self::hit($accountKey, config('lesnormes.limits.password_per_account'));
     }
 
     public static function passwordAccepted(string $accountKey): void
     {
         RateLimiter::clear($accountKey);
-        Cache::decrement('pwd-ip:'.request()->ip());
+        Cache::decrement('pwd-ip:'.self::ip());
     }
 
     /** Réauthentification d'un utilisateur connecté ; même compteur que la connexion. */

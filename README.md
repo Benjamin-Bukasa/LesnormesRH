@@ -6,6 +6,10 @@ API-26, API-34, et l'inscription publique des entreprises avec paiement en ligne
 
 ## Installation
 
+Prérequis : PHP 8.3 ou plus avec l'extension `pdo_pgsql`, et une base PostgreSQL vide, à créer vous-même.
+Dans `.env`, renseigner `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` et `DB_PASSWORD`.
+`php artisan migrate` crée ensuite les tables.
+
 ```bash
 composer install
 cp .env.example .env          # renseigner la base de données et SUPER_ADMIN_EMAIL
@@ -71,7 +75,10 @@ Documentation complète : [docs/openapi.json](docs/openapi.json), importable dan
 4. Lancer `php artisan schedule:run` chaque minute (cron) : nettoyage quotidien et vérification des paiements.
 5. Derrière un proxy ou un répartiteur de charge, renseigner `TRUSTED_PROXIES`. Sinon, tous les visiteurs partagent
    la même adresse IP et se bloquent mutuellement.
-6. `CORS_ALLOWED_ORIGINS` limite les sites autorisés à appeler l'API (par défaut : `FRONTEND_URL`).
+6. À chaque mise à jour : `composer install --no-dev -o`, `php artisan migrate --force`, puis `php artisan optimize`
+   (met en cache la configuration et les routes). Activer OPcache dans `php.ini`.
+7. Créer pour l'API un utilisateur de base de données dédié avec mot de passe, jamais `postgres`.
+8. `CORS_ALLOWED_ORIGINS` limite les sites autorisés à appeler l'API (par défaut : `FRONTEND_URL`).
 
 ## Tests
 

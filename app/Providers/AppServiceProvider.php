@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\SessionService;
+use App\Services\Throttle;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -14,11 +16,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($proxies = config('lesnormes.trusted_proxies')) {
-            TrustProxies::at(explode(',', $proxies));
+            TrustProxies::at($proxies);
         }
 
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
-        RateLimiter::for('signup', fn (Request $request) => Limit::perHour(10)->by('signup:'.$request->ip()));
+        // Par compte si le jeton est authentique : les employés d'un même bureau partagent souvent une seule IP.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)
+            ->by(app(SessionService::class)->claimedUserId($request->bearerToken()) ?? Throttle::ip()));
+        RateLimiter::for('signup', fn () => Limit::perHour(10)->by('signup:'.Throttle::ip()));
 
         // Sans APP_KEY, l'application n'est pas encore configurée (« composer install » après un clone).
         if ($this->app->isProduction() && config('app.key')) {
@@ -34,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
             // Le transport « log » écrirait jetons et OTP en clair dans les journaux (QA-04).
             config('mail.default') === 'log' => 'MAIL_MAILER=log est interdit en production.',
             config('lesnormes.payment.provider') === 'sandbox' => 'PAYMENT_PROVIDER=sandbox est interdit en production.',
+            ! str_starts_with(config('lesnormes.frontend_url'), 'https://') => 'FRONTEND_URL doit commencer par https:// en production.',
             default => null,
         };
         if ($error !== null) {
